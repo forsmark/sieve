@@ -24,6 +24,16 @@ When the user undoes a triage action while the job list is open, the system SHAL
 - **WHEN** the posting that the undo brought back does not show under the current filters
 - **THEN** the cursor stays where it was
 
+#### Scenario: Undo of an action that kept the posting in the list
+- **WHEN** the user saves a posting, which stays in the list, and activates Undo in the message
+- **THEN** the cursor stays where it was
+- **AND** focus is on the card under the cursor
+
+#### Scenario: Detail view shows another posting
+- **WHEN** the detail view shows one posting and the user undoes the dismissal of another posting
+- **THEN** the detail view shows the posting that came back
+- **AND** the cursor is on it
+
 #### Scenario: Focus is in the detail view
 - **WHEN** focus is in the detail view and the user undoes a triage action
 - **THEN** the cursor is on the posting that came back

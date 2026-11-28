@@ -18,6 +18,31 @@ export const STAGE_LABEL: Record<ApplicationStage, string> = {
 const MOVE_KEY = ['moveApplication'] as const;
 
 /**
+ * The number of the latest move started for each card. A later move has a larger number. The entry stays after the move
+ * settles, so a failure of an earlier move still sees that a later one came after it, also once that one is stored.
+ */
+const latestMove = new Map<string, number>();
+let nextMove = 1;
+
+interface MoveContext {
+  from: ApplicationStage | undefined;
+  /** The card that came right after it in its column before the move, or null when it came last. */
+  next: string | null;
+  /** The place of the card among the cards of its column before the move. */
+  place: number;
+  move: number;
+}
+
+/** Puts `card` back into column `stage` before `next`, or at `place` among that column's cards when `next` has left it. */
+function putBack(list: ApplicationDto[], card: ApplicationDto, stage: ApplicationStage, next: string | null, place: number): ApplicationDto[] {
+  const rest = list.filter((a) => a !== card);
+  const column = rest.filter((a) => a.stage === stage);
+  const before = next === null ? undefined : (column.find((a) => a.postingId === next) ?? column[place]);
+  const at = before ? rest.indexOf(before) : column.length > 0 ? rest.indexOf(column[column.length - 1]!) + 1 : rest.length;
+  return [...rest.slice(0, at), { ...card, stage }, ...rest.slice(at)];
+}
+
+/**
  * Changes the stage with an optimistic move. On error the card returns to its column at once. The rollback touches only the
  * card that failed, so moves of other cards that are still on their way keep their place.
  * When the last move on its way settles, the list is read again, so the board ends up as the server holds it, also when an
@@ -29,18 +54,36 @@ const MOVE_KEY = ['moveApplication'] as const;
  */
 export function useMoveApplication() {
   const qc = useQueryClient();
-  return useMutation<ApplicationDto, unknown, { id: string; stage: ApplicationStage }, { from: ApplicationStage | undefined }>({
+  return useMutation<ApplicationDto, unknown, { id: string; stage: ApplicationStage }, MoveContext>({
     mutationKey: MOVE_KEY,
     mutationFn: ({ id, stage }) => api.updateApplication(id, { stage }),
     onMutate: async ({ id, stage }) => {
+      const move = nextMove++;
+      latestMove.set(id, move);
       await qc.cancelQueries({ queryKey: qk.applications });
-      const from = qc.getQueryData<ApplicationDto[]>(qk.applications)?.find((a) => a.postingId === id)?.stage;
-      qc.setQueryData<ApplicationDto[]>(qk.applications, (list) => list?.map((a) => (a.postingId === id ? { ...a, stage } : a)));
-      return { from };
+      const before = qc.getQueryData<ApplicationDto[]>(qk.applications) ?? [];
+      const from = before.find((a) => a.postingId === id)?.stage;
+      const column = before.filter((a) => a.stage === from);
+      const place = column.findIndex((a) => a.postingId === id);
+      const next = column[place + 1]?.postingId ?? null;
+      // The server lists the latest change first, so the moved card goes to the top of its new column at once. A later read of
+      // the list then leaves it there, and the card that keeps the focus does not jump out of view.
+      qc.setQueryData<ApplicationDto[]>(qk.applications, (list) => {
+        const moved = list?.find((a) => a.postingId === id);
+        return list && moved ? [{ ...moved, stage }, ...list.filter((a) => a !== moved)] : list;
+      });
+      return { from, next, place, move };
     },
     onError: (err, { id }, ctx) => {
       const from = ctx?.from;
-      if (from) qc.setQueryData<ApplicationDto[]>(qk.applications, (list) => list?.map((a) => (a.postingId === id ? { ...a, stage: from } : a)));
+      // The card returns to its earlier column, at its earlier place there. After a later move of the same card, on its way
+      // or stored, the card stays where that move put it: its answer or the read of the list after it settles the card.
+      if (from && ctx && latestMove.get(id) === ctx.move) {
+        qc.setQueryData<ApplicationDto[]>(qk.applications, (list) => {
+          const card = list?.find((a) => a.postingId === id);
+          return list && card ? putBack(list, card, from, ctx.next, ctx.place) : list;
+        });
+      }
       toastError(`The card could not be moved. ${errorText(err)}`);
     },
     onSuccess: (updated, { id, stage }, ctx) => {

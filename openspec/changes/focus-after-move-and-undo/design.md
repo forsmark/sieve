@@ -51,3 +51,33 @@ The line "The keyboard cursor stays on its posting." becomes "The keyboard curso
 
 - [On a phone, the page moves away from where the user was after every stage menu move] → The owner chose it at every width (Q19). The message with Undo still shows, and the page shows the card where it landed.
 - [A slow refetch after an undo takes longer than `FOCUS_WAIT_MS`] → The cursor stays where it was, as today. One second covers the cache update, which needs no refetch.
+
+## Changed during apply
+
+### 2026-11-28: Focus after an undo that changes the posting of the detail view
+
+The decision "The detail view case needs no new code" does not hold beside the list. When an undo changes the posting that the detail view shows, the detail view renders anew for the returned posting, so the element that had focus is gone and focus falls to the page. On a phone the detail view already focuses its heading when the posting arrives; at 1440px it does not. So when focus was in the detail view at the moment of the undo, the heading of the returned posting takes focus, at every width. The owner chose this (decision A, 2026-11-28).
+
+### 2026-11-28: A moved Board card stays in view, and its focus stays where the user puts it
+
+A verifier found that on a phone a card moved into a column that holds newer cards ended out of view. The move kept the card's place in the cached list, so it mounted at the bottom of its new column, took focus there, and then the read of the list moved it to the top, where the server lists the latest change. Two changes follow:
+
+- The move puts the card at the front of the cached list, where the server will list it.
+- The card that keeps the focus scrolls into view again with `block: 'nearest'` after its layout settles: when a read of the list moves it within its column, for example after a rollback, and when its layout animation ends. The second covers a copy that comes back while it fades out, as when the answer to an earlier of two quick moves puts the card back for a moment: that copy takes the focus where it was still in view and then slides to its place. The card keeps a small scroll margin, so it does not end flush with the edge.
+
+A review found that the card that follows the focus pulled the focus back from its own other control: a click on the title after a menu move went back to the menu. The card now takes the focus only from a copy that is leaving, which is marked with `data-leaving`, and no longer from a control of its present copy.
+
+
+### 2026-11-28: A failed move puts the card back at its place, and the scroll to a moved card ends
+
+A second review found two more issues on the Board:
+
+- A failed move put the card back in its earlier column at the top, where the move had put it in the cached list, and the read of the list then moved it to its old place. The move now keeps the card's earlier place, and a failure puts the card back there. When a later move of the same card is still on its way, the failure leaves the card where that move put it, so the rollback does not undo the later move for a moment.
+- The page scrolled to the moved card each time it settled, also long after the move, when a read of the list reordered its column. That scroll now happens only within 2 s of the move. The focus handling stays as it was.
+
+### 2026-11-28: The rollback of a failed move follows the latest move and the card's own column
+
+A third review and the verifier found two gaps in the rollback above:
+
+- The rollback checked for a later move of the same card only while that move was on its way. When the later move was stored before the earlier one failed, the card went back to its old column until the next read of the list. Each card now keeps the number of its latest move, and only a failure of that move rolls the card back.
+- The rollback put the card at its index in the whole list, which moves of other cards shift. It now puts the card back before the card that came right after it in its column, or at its place among that column's cards when that card has left.

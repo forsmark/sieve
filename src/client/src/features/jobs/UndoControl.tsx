@@ -10,7 +10,15 @@ export function UndoControl() {
   if (!last || last.toastShown) return null;
   const name = `Undo · ${last.message}`;
   return (
-    <Button size="sm" variant="ghost" className="min-w-0 shrink justify-start" title={name} onClick={() => void undoLast('triage')} aria-keyshortcuts="u">
+    <Button
+      size="sm"
+      variant="ghost"
+      className="min-w-0 shrink justify-start"
+      title={name}
+      data-undo={last.id}
+      onClick={(e) => void undoLast('triage', e.currentTarget)}
+      aria-keyshortcuts="u"
+    >
       <span className="truncate">
         <span className="font-bold underline decoration-accent decoration-2">Undo</span> · {last.message}
       </span>

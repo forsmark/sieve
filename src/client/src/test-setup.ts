@@ -41,3 +41,5 @@ if (!window.matchMedia) {
 afterEach(() => resetMedia());
 
 if (!Element.prototype.scrollTo) Element.prototype.scrollTo = () => {};
+// jsdom has no layout, so it has no scrollIntoView either. A test spies on this one to see what scrolls into view.
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};

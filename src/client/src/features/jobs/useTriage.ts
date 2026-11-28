@@ -87,6 +87,7 @@ export function useTriage() {
         kind: 'triage',
         message: `${PAST[action]} ${what}.`,
         returnTo,
+        postingIds: ids,
         undo: async () => {
           try {
             await api.restore(result.previous);

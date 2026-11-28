@@ -256,6 +256,103 @@ describe('undo store', () => {
     expect(result.current).toMatchObject({ message: 'Dismissed “Job 1”.', toastShown: false });
   });
 
+  it('holds the postings of a triage in its entry, and tells listeners whether focus was on the Undo that ran', async () => {
+    const seen: Array<{ ids: readonly string[] | undefined; onUndo: boolean; focused: Element | null }> = [];
+    onUndone((e, f) => seen.push({ ids: e.postingIds, onUndo: f.onUndo, focused: f.focused }));
+    const user = userEvent.setup();
+    render(
+      <>
+        <Toaster />
+        <button type="button">Elsewhere</button>
+        {/* As the undo control of the job list runs it. */}
+        <button type="button" onClick={(e) => void undoLast('triage', e.currentTarget)}>
+          Undo control
+        </button>
+      </>,
+    );
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    const control = screen.getByRole('button', { name: 'Undo control' });
+
+    // The Undo of the message, with focus on it. The undo ends after the message has gone, and focus with it.
+    let reverted!: () => void;
+    const revert = new Promise<void>((r) => (reverted = r));
+    act(() => void showUndoToast({ kind: 'triage', message: 'Dismissed 2 postings.', undo: () => revert, postingIds: ['p1', 'p2'] }));
+    expect(getLastUndo('triage')).toMatchObject({ postingIds: ['p1', 'p2'] });
+    const undo = within(screen.getByRole('status')).getByRole('button', { name: 'Undo' });
+    await user.click(undo);
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument(), { timeout: 3000 });
+    expect(document.activeElement).toBe(document.body);
+    reverted();
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0]).toEqual({ ids: ['p1', 'p2'], onUndo: true, focused: undo });
+
+    // The u key, with focus on another control.
+    act(() => void showUndoToast({ kind: 'triage', message: 'Dismissed “Job 3”.', undo: async () => {}, postingIds: ['p3'] }));
+    act(() => elsewhere.focus());
+    await act(async () => void (await undoLast('triage')));
+    expect(seen[1]).toEqual({ ids: ['p3'], onUndo: false, focused: elsewhere });
+
+    // The undo control, with focus on it.
+    act(() => void showUndoToast({ kind: 'triage', message: 'Dismissed “Job 4”.', undo: async () => {}, postingIds: ['p4'] }));
+    await user.click(control);
+    await waitFor(() => expect(seen).toHaveLength(3));
+    expect(seen[2]).toEqual({ ids: ['p4'], onUndo: true, focused: control });
+
+    // A click that leaves focus on the page, as in Safari, which does not focus a button on a click. It counts as on the Undo,
+    // because the button ran it.
+    act(() => void showUndoToast({ kind: 'triage', message: 'Dismissed “Job 5”.', undo: async () => {}, postingIds: ['p5'] }));
+    act(() => control.blur());
+    await act(async () => void (await undoLast('triage', control)));
+    expect(seen[3]).toEqual({ ids: ['p5'], onUndo: true, focused: document.body });
+  });
+
+  it('counts a click on the Undo of a message as on the Undo also when the click does not focus it, as in Safari', async () => {
+    const seen: boolean[] = [];
+    onUndone((_e, f) => seen.push(f.onUndo));
+    render(<Toaster />);
+    act(() => void showUndoToast({ kind: 'triage', message: 'Dismissed “Job 1”.', undo: async () => {}, postingIds: ['p1'] }));
+    const undo = within(screen.getByRole('status')).getByRole('button', { name: 'Undo' });
+    // A bare click event moves no focus.
+    act(() => undo.click());
+    expect(document.activeElement).toBe(document.body);
+    await waitFor(() => expect(seen).toEqual([true]));
+  });
+
+  it('counts the u key as on the Undo while focus is on the Undo of the message it undoes', async () => {
+    const seen: boolean[] = [];
+    onUndone((_e, f) => seen.push(f.onUndo));
+    render(<Toaster />);
+    act(() => void showUndoToast({ kind: 'triage', message: 'Dismissed “Job 1”.', undo: async () => {}, postingIds: ['p1'] }));
+    const undo = within(screen.getByRole('status')).getByRole('button', { name: 'Undo' });
+    act(() => undo.focus());
+    await act(async () => void (await undoLast('triage')));
+    expect(seen).toEqual([true]);
+  });
+
+  it.each([
+    {
+      focus: 'the Undo of a stage message',
+      other: () => void showUndoToast({ kind: 'stage', message: 'Moved to Offer.', undo: async () => {} }),
+      name: 'Moved to Offer.',
+    },
+    {
+      focus: 'the Undo of an older triage message',
+      other: () => void showUndoToast({ kind: 'triage', message: 'Dismissed “Job 0”.', undo: async () => {}, postingIds: ['p0'] }),
+      name: 'Dismissed “Job 0”.',
+    },
+  ])('does not count the u key as on the Undo while focus is on $focus', async ({ other, name }) => {
+    const seen: boolean[] = [];
+    onUndone((_e, f) => seen.push(f.onUndo));
+    render(<Toaster />);
+    act(other);
+    act(() => void showUndoToast({ kind: 'triage', message: 'Dismissed “Job 1”.', undo: async () => {}, postingIds: ['p1'] }));
+    // Focus is on the Undo of the other message, and the u key runs the latest triage undo.
+    const otherUndo = within(screen.getByText(name).closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'Undo' });
+    act(() => otherUndo.focus());
+    await act(async () => void (await undoLast('triage')));
+    expect(seen).toEqual([false]);
+  });
+
   it('tells listeners after an undo has reverted its action, and not when it failed', async () => {
     const seen: string[] = [];
     const stop = onUndone((e) => seen.push(`${e.message} ${e.returnTo ?? '-'}`));

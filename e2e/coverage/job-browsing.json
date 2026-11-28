@@ -234,6 +234,32 @@
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › shows the dismissed posting again in the detail view, with its earlier status, when the user undoes the dismissal"
     }
   },
+  "Undo returns the cursor": {
+    "User undoes with the keyboard": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › puts the cursor and focus on the posting that came back after the undo key, with its earlier status"
+    },
+    "User undoes from the message": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › puts the cursor and focus on the posting after the Undo of the message, which leaves with its message"
+    },
+    "User undoes from the undo control": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › puts the cursor and focus on the posting after the undo control in the job list, which leaves with its action"
+    },
+    "User undoes a bulk action": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › puts the cursor on the first returned posting in list order after the undo of a bulk dismissal"
+    },
+    "Returned posting is filtered out": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › leaves the cursor where it was when the filters hide the posting that came back, also once they show it later"
+    },
+    "Undo of an action that kept the posting in the list": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › leaves the cursor where it was and focuses the card under it after the Undo of a save, which kept the posting in the list"
+    },
+    "Detail view shows another posting": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › opens the posting that came back in the detail view beside the list when the detail view showed another posting"
+    },
+    "Focus is in the detail view": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › moves the cursor and focuses the heading of the returned posting when focus was in the detail view beside the list at 1440px"
+    }
+  },
   "Offline state": {
     "Connection is lost": {
       "unit": "src/client/src/app/offline.test.tsx › says \"Offline\" in the status bar when the device loses its network connection, and stops when it returns"

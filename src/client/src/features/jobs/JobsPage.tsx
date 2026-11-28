@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -9,7 +9,7 @@ import { errorText } from '../../api/client';
 import { updateListItems } from '../../api/events';
 import { Button, EmptyState, ErrorState, LoadingState, Spinner, cx } from '../../components/ui';
 import { plural } from '../../lib/format';
-import { onUndone, showToast, toastError, undoLast } from '../../lib/toast';
+import { onUndone, showToast, toastError, undoLast, type UndoEntry, type UndoFocus } from '../../lib/toast';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { BulkBar } from './BulkBar';
@@ -26,8 +26,12 @@ import { UndoControl } from './UndoControl';
 import { useRemoveApplication } from '../board/stages';
 
 export const PAGE_SIZE = 50;
-/** How long a card waits to take focus, after a cursor move or a triage that removes cards. */
+/** How long a card waits to take focus, after a cursor move, a triage that removes cards, or an undo. */
 const FOCUS_WAIT_MS = 1000;
+/** The keys that scroll the list, besides Space. */
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End']);
+/** The longest wait for the postings that an undo brings back. The wait ends sooner, once the list has loaded again. */
+const UNDO_WAIT_MAX_MS = 10_000;
 
 function isTypingTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
@@ -85,9 +89,34 @@ export function JobsPage() {
    * Set when the cursor row takes focus at a coming render, because the list had focus. After a triage that removes
    * cards, `leaving` names their postings: the row waits until they have left the list. The request ends at `until`, and
    * when focus leaves the list. A request `fromDetail` is exempt from the focus check while the detail view is still open,
-   * because focus is then still in the detail view and the list may be inert.
+   * because focus is then still in the detail view and the list may be inert. Focus on `from` passes the check too: the Undo
+   * that ran, which keeps focus while its message fades out.
    */
-  const focusRowSoon = useRef<{ leaving?: readonly string[]; until: number; fromDetail?: boolean } | null>(null);
+  const focusRowSoon = useRef<{ leaving?: readonly string[]; until: number; fromDetail?: boolean; from?: Element } | null>(null);
+  /**
+   * Set by an undo of a triage: the postings it brings back. The cursor goes to the first of them in list order once one is in
+   * the list, and its card takes focus when `focus` is set. The request ends once the list has loaded again after the undo
+   * (`since` is the time of the list before it), or at `until`, so a posting that the filters hide leaves the cursor where it
+   * is. A cursor move, a new triage or a click on a card ends it too, so the cursor does not jump back.
+   */
+  const [cursorSoon, setCursorSoon] = useState<{
+    ids: readonly string[];
+    focus: boolean;
+    /** Focus was on the Undo that ran. When nothing comes back, the card under the cursor takes focus. */
+    onUndo: boolean;
+    /** The Undo that had focus, which keeps it while its message fades out. */
+    from?: Element;
+    /** Focus was in the detail view, so its heading takes focus when the detail view moves to the returned posting. */
+    detailFocus: boolean;
+    since: number;
+    until: number;
+  } | null>(null);
+  /**
+   * The posting whose heading takes focus once the detail view shows it. Set when an undo changes the posting of the detail
+   * view while focus was in it: the detail view renders anew for that posting, and the element that had focus is gone.
+   */
+  const focusHeadingSoon = useRef<{ id: string; until: number } | null>(null);
+  const detailRef = useRef<HTMLElement>(null);
   /** The posting whose card takes focus once it is in the list, after the detail view closed, and until when to wait for it. */
   const focusCardSoon = useRef<{ id: string; until: number; scrolled: boolean } | undefined>(undefined);
   const phone = useMediaQuery(PHONE);
@@ -235,7 +264,8 @@ export function JobsPage() {
     // A late render, or one after the user moved focus elsewhere, for example into the search field, takes no focus.
     // The page body counts as the list, because a card that leaves takes the focus with it.
     const detailClosing = pending.fromDetail && !!search.id;
-    if (Date.now() > pending.until || (!detailClosing && !listHasFocus())) {
+    const onFrom = !!pending.from && document.activeElement === pending.from;
+    if (Date.now() > pending.until || (!detailClosing && !onFrom && !listHasFocus())) {
       focusRowSoon.current = null;
       return;
     }
@@ -262,6 +292,7 @@ export function JobsPage() {
   const moveCursor = (next: number) => {
     if (items.length === 0) return;
     const i = Math.min(Math.max(0, next), items.length - 1);
+    cancelUndoCursor();
     if (listHasFocus()) focusRowSoon.current = { until: Date.now() + FOCUS_WAIT_MS };
     setCursor(i);
     virtualizer.scrollToIndex(i, { align: 'auto' });
@@ -271,6 +302,69 @@ export function JobsPage() {
     }
     if (i >= items.length - 3 && list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
+
+  // After an undo, the cursor goes to the first returned posting in list order, once the list holds it.
+  useEffect(() => {
+    if (!cursorSoon) return;
+    const from = cursorSoon.from ? { from: cursorSoon.from } : {};
+    // Nothing came back, or the filters hide it, or the list took too long. Focus on the Undo that ran goes to the card under
+    // the cursor, since that Undo leaves with its action.
+    const end = () => {
+      setCursorSoon(null);
+      if (cursorSoon.onUndo) focusRowSoon.current = { until: Date.now() + FOCUS_WAIT_MS, ...from };
+    };
+    if (Date.now() > cursorSoon.until) return end();
+    const i = items.findIndex((p) => cursorSoon.ids.includes(p.id));
+    if (i < 0) {
+      const loaded = !list.isFetching && list.dataUpdatedAt > cursorSoon.since;
+      if (cursorSoon.ids.length === 0 || loaded) end();
+      return;
+    }
+    const item = items[i]!;
+    setCursorSoon(null);
+    cursorId.current = item.id;
+    setCursor(i);
+    virtualizer.scrollToIndex(i, { align: 'auto' });
+    if (cursorSoon.focus) focusRowSoon.current = { until: Date.now() + FOCUS_WAIT_MS, ...from };
+    // The open posting follows the cursor, as with the cursor keys, so the triage keys act on the posting the detail view shows.
+    if (search.id && search.id !== item.id) {
+      setAutoOpenedId(undefined);
+      openPosting(item.id, true);
+      if (cursorSoon.detailFocus) focusHeadingSoon.current = { id: item.id, until: Date.now() + FOCUS_WAIT_MS };
+    }
+  }, [cursorSoon, items, list.isFetching, list.dataUpdatedAt]);
+
+  /**
+   * Ends the wait of an undo for its postings, when the user moves on first: with the cursor keys, a Tab or a click onto
+   * another card, a new triage, the close of the detail view, a change of the filters or the search, or a scroll of the list.
+   * The undo then leaves the cursor, the focus and the open posting where the user put them.
+   */
+  const cancelUndoCursor = useCallback(() => {
+    setCursorSoon(null);
+    focusHeadingSoon.current = null;
+  }, []);
+  // A change of the filters or the search is a new list, which the undo does not move the cursor in.
+  const queryKey = JSON.stringify(query);
+  const lastQueryKey = useRef(queryKey);
+  useEffect(() => {
+    if (lastQueryKey.current === queryKey) return;
+    lastQueryKey.current = queryKey;
+    cancelUndoCursor();
+  }, [queryKey, cancelUndoCursor]);
+
+  // The heading of the posting the detail view moved to after an undo takes focus, once it shows.
+  useEffect(() => {
+    const pending = focusHeadingSoon.current;
+    if (!pending) return;
+    if (Date.now() > pending.until) {
+      focusHeadingSoon.current = null;
+      return;
+    }
+    const heading = headingRef.current;
+    if (search.id !== pending.id || !heading) return;
+    heading.focus();
+    if (document.activeElement === heading) focusHeadingSoon.current = null;
+  });
 
   const triage = useTriage();
   const statuses = statusesOf(search);
@@ -296,6 +390,7 @@ export function JobsPage() {
   const doTriage = useCallback(
     (ids: string[], action: TriageAction, label?: string, opts?: { keepSelection?: boolean }) => {
       if (ids.length === 0) return;
+      cancelUndoCursor();
       const leaves = !statuses.includes(STATUS_OF[action]);
       let returnTo: string | undefined;
       /** Set when the detail view moved on: the posting it showed, and the one it moved to (none when it closed). */
@@ -340,7 +435,7 @@ export function JobsPage() {
         return ids.some((id) => s.has(id)) ? new Set([...s].filter((id) => !ids.includes(id))) : s;
       });
     },
-    [items, openPosting, search.id, statuses, triage],
+    [items, openPosting, search.id, statuses, triage, cancelUndoCursor],
   );
 
   // ---- Swipes on touch screens
@@ -401,30 +496,76 @@ export function JobsPage() {
     setAutoOpenedId(undefined);
     openPosting(id, true);
   };
+  // An undo of a triage puts the cursor on the posting that came back. Its card takes focus when focus was in the list, on the
+  // page, or on the Undo that ran, since that Undo leaves with its action. A posting that stayed in the list, such as a saved
+  // one in the default list, did not come back, so the undo of a save leaves the cursor where it is, and only a focus on the
+  // Undo that ran goes to the card under the cursor.
+  // When the undo changes the posting of the detail view while focus was in the detail view, its heading takes focus.
+  const afterUndo = useRef<(entry: UndoEntry, focus: UndoFocus) => void>(() => {});
+  afterUndo.current = (entry, { focused, onUndo }) => {
+    const now = Date.now();
+    const detailFocus = !!focused && !!detailRef.current?.contains(focused);
+    if (entry.returnTo) {
+      reopen.current(entry.returnTo);
+      if (detailFocus) focusHeadingSoon.current = { id: entry.returnTo, until: now + FOCUS_WAIT_MS };
+    }
+    // The list does not hold the returned postings yet: it loads them again after the undo.
+    const back = (entry.postingIds ?? []).filter((id) => !items.some((i) => i.id === id));
+    // The detail view goes back to the posting it showed, so the cursor goes there too, also after a bulk action.
+    const ids = entry.returnTo && back.includes(entry.returnTo) ? [entry.returnTo] : back;
+    if (ids.length === 0 && !onUndo) return;
+    const inList = focused === document.body || (!!focused && !!parentRef.current?.contains(focused));
+    setCursorSoon({
+      ids,
+      focus: onUndo || (ids.length > 0 && inList),
+      onUndo,
+      ...(onUndo && focused && focused !== document.body && { from: focused }),
+      detailFocus,
+      since: list.dataUpdatedAt,
+      until: now + UNDO_WAIT_MAX_MS,
+    });
+  };
   useEffect(
     () =>
-      onUndone((entry) => {
-        if (entry.kind === 'triage' && entry.returnTo && mounted.current) reopen.current(entry.returnTo);
+      onUndone((entry, focus) => {
+        if (entry.kind === 'triage' && mounted.current) afterUndo.current(entry, focus);
       }),
     [],
   );
 
   const onOpenRow = useCallback(
     (id: string, index: number) => {
+      cancelUndoCursor();
       setCursor(index);
       setAutoOpenedId(undefined);
       openPosting(id);
     },
-    [openPosting],
+    [openPosting, cancelUndoCursor],
   );
 
   // While a posting is open, a focus from Tab leaves the cursor where it is, so the triage keys still act on the open posting.
   // The cursor keys and a click still move it.
-  const onFocusRow = useCallback((index: number) => {
-    if (!openId.current) setCursor(index);
-  }, []);
+  // A Tab onto another card is the user moving on, so it ends the wait of an undo, also while a posting is open. A focus that
+  // the page moves to the card under the cursor is not.
+  const cursorNow = useRef(cursor);
+  cursorNow.current = cursor;
+  const onFocusRow = useCallback(
+    (index: number) => {
+      if (index !== cursorNow.current) cancelUndoCursor();
+      if (openId.current) return;
+      setCursor(index);
+    },
+    [cancelUndoCursor],
+  );
+
+  /** The scroll keys on the list end the wait of an undo. Space activates a control instead, so on one it does not count. */
+  const onListScrollKey = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const control = e.target instanceof Element && !!e.target.closest('button, input, select, textarea, a[href]');
+    if (SCROLL_KEYS.has(e.key) || (e.key === ' ' && !control)) cancelUndoCursor();
+  };
 
   const closeDetail = () => {
+    cancelUndoCursor();
     focusCardSoon.current = search.id ? { id: search.id, until: Date.now() + 1000, scrolled: false } : undefined;
     openPosting(undefined);
   };
@@ -630,6 +771,12 @@ export function JobsPage() {
 
         <div
           ref={parentRef}
+          // A scroll by the user ends the wait of an undo, so the list does not jump back to the returned posting: by the wheel, a
+          // swipe, the scrollbar, which fires a pointerdown on the list, or the scroll keys.
+          onWheel={cancelUndoCursor}
+          onTouchMove={cancelUndoCursor}
+          onPointerDown={cancelUndoCursor}
+          onKeyDown={onListScrollKey}
           className="relative min-h-0 flex-1 overflow-y-auto"
           role="list"
           aria-label={`Job postings${total !== undefined ? `, ${plural(total, 'posting')}` : ''}`}
@@ -725,6 +872,7 @@ export function JobsPage() {
 
       {search.id && (
         <aside
+          ref={detailRef}
           aria-label="Posting details"
           className="fixed inset-0 z-30 flex flex-col bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] lg:static lg:z-auto lg:p-0 lg:min-w-0 lg:flex-1 lg:border-l lg:border-fg"
         >

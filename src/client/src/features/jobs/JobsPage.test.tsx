@@ -143,7 +143,7 @@ describe('jobs view', () => {
     expect(await screen.findByText('Job 1')).toBeInTheDocument();
   });
 
-  it('moves focus to the card under the cursor when d removes the focused selected card, and keeps cursor and focus there after undo', async () => {
+  it('moves focus to the card under the cursor when d removes the focused selected card, and puts cursor and focus on it again after undo', async () => {
     let items = [makeItem('1', 90), makeItem('2', 70), makeItem('3', 60)];
     mockApi({
       ...baseRoutes(() => items),
@@ -176,9 +176,9 @@ describe('jobs view', () => {
     await screen.findByText(/Dismissed “Job 2”/);
     await user.keyboard('u');
     expect(await screen.findByText('Job 2')).toBeInTheDocument();
-    // The card returns before the cursor's posting, and the cursor stays on its posting.
-    expect(rowOf('Job 3')).toHaveAttribute('aria-current', 'true');
-    expect(document.activeElement).toBe(button('3'));
+    // The cursor goes back to the posting that came back, and focus with it.
+    await waitFor(() => expect(rowOf('Job 2')).toHaveAttribute('aria-current', 'true'));
+    await waitFor(() => expect(document.activeElement).toBe(button('2')));
   });
 
   it.each([
@@ -1232,6 +1232,462 @@ describe('undo after the message', () => {
     await waitFor(() => expect(restoreCalls(api)).toHaveLength(1));
     await sleep(50);
     expect(history.location.pathname).toBe('/board');
+  });
+});
+
+describe('undo returns the cursor', () => {
+  beforeEach(() => resetToastsForTests());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    resetToastsForTests();
+  });
+
+  const three = () => [makeItem('1', 90), makeItem('2', 70), makeItem('3', 60)];
+  const isCursor = (title: string) => expect(cardOf(title)).toHaveAttribute('aria-current', 'true');
+  /** Moves the cursor to Job 2 with the keyboard and dismisses it with d. The cursor then stands on Job 3, with focus. */
+  async function dismissJob2(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByText('Job 2');
+    await user.keyboard('j');
+    await waitFor(() => expect(cardButton('Job 2')).toHaveFocus());
+    await user.keyboard('d');
+    await waitFor(() => expect(screen.queryByText('Job 2')).not.toBeInTheDocument());
+    isCursor('Job 3');
+    await waitFor(() => expect(cardButton('Job 3')).toHaveFocus());
+  }
+
+  it('puts the cursor and focus on the posting that came back after the undo key, with its earlier status', async () => {
+    const { all } = postingServer(three());
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await dismissJob2(user);
+    expect(all.get('2')?.triageStatus).toBe('dismissed');
+
+    await user.keyboard('u');
+    expect(await screen.findByText('Job 2')).toBeInTheDocument();
+    expect(all.get('2')?.triageStatus).toBe('new');
+    expect(within(cardOf('Job 2')).queryByText('Dismissed')).not.toBeInTheDocument();
+    await waitFor(() => isCursor('Job 2'));
+    await waitFor(() => expect(cardButton('Job 2')).toHaveFocus());
+    expect(cardOf('Job 3')).not.toHaveAttribute('aria-current');
+  });
+
+  it('puts the cursor and focus on the posting after the Undo of the message, which leaves with its message', async () => {
+    // The list answers after the message has gone, so focus is on the page by then.
+    let slow = false;
+    const { api } = postingServer(three());
+    const routes = api.fn.getMockImplementation()!;
+    api.fn.mockImplementation(async (input, init) => {
+      if (slow && String(input).startsWith('/api/postings?')) await sleep(400);
+      return routes(input, init);
+    });
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await dismissJob2(user);
+
+    slow = true;
+    const toast = (await screen.findByText(/Dismissed “Job 2”/)).closest('[role="status"]') as HTMLElement;
+    const undo = within(toast).getByRole('button', { name: 'Undo' });
+    await user.click(undo);
+    expect(undo).toHaveFocus();
+    expect(await screen.findByText('Job 2')).toBeInTheDocument();
+    await waitFor(() => isCursor('Job 2'));
+    await waitFor(() => expect(cardButton('Job 2')).toHaveFocus());
+  });
+
+  it('puts the cursor and focus on the posting after the Undo of the message, also while the message fades out', async () => {
+    postingServer(three());
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await dismissJob2(user);
+
+    const toast = (await screen.findByText(/Dismissed “Job 2”/)).closest('[role="status"]') as HTMLElement;
+    const undo = within(toast).getByRole('button', { name: 'Undo' });
+    await user.click(undo);
+    // The posting is back while the message still fades out with focus on its Undo.
+    expect(await screen.findByText('Job 2')).toBeInTheDocument();
+    await waitFor(() => isCursor('Job 2'));
+    await waitFor(() => expect(cardButton('Job 2')).toHaveFocus());
+    expect(undo).toBeInTheDocument();
+  });
+
+  it('puts the cursor and focus on the posting after the undo control in the job list, which leaves with its action', async () => {
+    postingServer(three());
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await dismissJob2(user);
+    await closeToast(user, /Dismissed “Job 2”/);
+
+    const control = await screen.findByRole('button', { name: 'Undo · Dismissed “Job 2”.' });
+    await user.click(control);
+    expect(await screen.findByText('Job 2')).toBeInTheDocument();
+    await waitFor(() => isCursor('Job 2'));
+    await waitFor(() => expect(cardButton('Job 2')).toHaveFocus());
+    expect(control).not.toBeInTheDocument();
+  });
+
+  it('puts the cursor on the first returned posting in list order after the undo of a bulk dismissal', async () => {
+    postingServer(['1', '2', '3', '4', '5'].map((id, i) => makeItem(id, 90 - i)));
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 5');
+    // Selected in the order Job 4, Job 2, Job 3, so the first selected is not the first in the list.
+    for (const key of ['j', 'j', 'j', 'x', 'k', 'k', 'x', 'j', 'x']) await user.keyboard(key);
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('toolbar', { name: 'Bulk actions' })).getByRole('button', { name: 'Dismiss' }));
+    const toast = (await screen.findByText(/Dismissed 3 postings/)).closest('[role="status"]') as HTMLElement;
+    await waitFor(() => expect(screen.queryByText('Job 3')).not.toBeInTheDocument());
+    isCursor('Job 5');
+
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+    for (const n of [2, 3, 4]) expect(await screen.findByText(`Job ${n}`)).toBeInTheDocument();
+    await waitFor(() => isCursor('Job 2'));
+    for (const t of ['Job 1', 'Job 3', 'Job 4', 'Job 5']) expect(cardOf(t)).not.toHaveAttribute('aria-current');
+  });
+
+  it('leaves the cursor where it was after the undo of a save, since the saved postings stayed in the list', async () => {
+    const { all } = postingServer(three());
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 3');
+    for (const key of ['x', 'j', 'x', 's']) await user.keyboard(key);
+    await waitFor(() => expect(all.get('2')?.triageStatus).toBe('saved'));
+    await screen.findByText(/Saved 2 postings/);
+    isCursor('Job 2');
+
+    await user.keyboard('u');
+    await waitFor(() => expect(all.get('1')?.triageStatus).toBe('new'));
+    await waitFor(() => expect(within(cardOf('Job 2')).queryByText('Saved')).not.toBeInTheDocument());
+    await sleep(50);
+    isCursor('Job 2');
+  });
+
+  it('leaves the cursor where it was and focuses the card under it after the Undo of a save, which kept the posting in the list', async () => {
+    const { all } = postingServer(three());
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 3');
+    // Job 1 is saved through the selection while the cursor stands on Job 2.
+    for (const key of ['x', 'j', 's']) await user.keyboard(key);
+    await waitFor(() => expect(all.get('1')?.triageStatus).toBe('saved'));
+    isCursor('Job 2');
+
+    const toast = (await screen.findByText(/Saved “Job 1”/)).closest('[role="status"]') as HTMLElement;
+    const undo = within(toast).getByRole('button', { name: 'Undo' });
+    await user.click(undo);
+    await waitFor(() => expect(all.get('1')?.triageStatus).toBe('new'));
+    await waitFor(() => expect(cardButton('Job 2')).toHaveFocus());
+    isCursor('Job 2');
+    expect(cardOf('Job 1')).not.toHaveAttribute('aria-current');
+  });
+
+  it('leaves the cursor where it was when the filters hide the posting that came back, also once they show it later', async () => {
+    // The list honors the minimum score, as the server does.
+    const items = [makeItem('1', 90), makeItem('2', 40), makeItem('3', 80), makeItem('4', 70)];
+    const { all } = postingServer(items, {
+      'GET /api/postings': (_c, url) => {
+        const min = Number(url.searchParams.get('minScore') ?? 0);
+        const list = [...all.values()].filter((i) => (i.triageStatus === 'new' || i.triageStatus === 'saved') && (i.match?.totalScore ?? 0) >= min);
+        return { items: list, total: list.length, nextOffset: null };
+      },
+    });
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs');
+    await dismissJob2(user);
+
+    // A filter that hides Job 2 comes on, and then the undo brings Job 2 back under it.
+    act(() => history.push('/jobs?minScore=50'));
+    await waitFor(() => expect(history.location.search).toBe('?minScore=50'));
+    await screen.findByText('Job 4');
+    isCursor('Job 3');
+    await user.keyboard('u');
+    await waitFor(() => expect(all.get('2')?.triageStatus).toBe('new'));
+    await sleep(100);
+    expect(screen.queryByText('Job 2')).not.toBeInTheDocument();
+    isCursor('Job 3');
+
+    // The wait ended when the list loaded again after the undo. Job 2 shows when the filter goes, and the cursor stays on its posting.
+    act(() => history.push('/jobs'));
+    expect(await screen.findByText('Job 2')).toBeInTheDocument();
+    await sleep(50);
+    isCursor('Job 3');
+  });
+
+  it('opens the posting that came back in the detail view beside the list when the detail view showed another posting', async () => {
+    mockMedia({ width: 1440 });
+    postingServer(three());
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs');
+    await dismissJob2(user);
+    await user.click(cardButton('Job 3'));
+    await screen.findByRole('heading', { name: 'Job 3', level: 2 });
+
+    // The open posting follows the cursor, as with the cursor keys, so a triage key acts on the posting the detail view shows.
+    await user.keyboard('u');
+    expect(await screen.findByText('Job 2', { selector: '[role="list"] *' })).toBeInTheDocument();
+    await waitFor(() => isCursor('Job 2'));
+    await waitFor(() => expect(history.location.search).toBe('?id=2'));
+    expect(await screen.findByRole('heading', { name: 'Job 2', level: 2 })).toBeInTheDocument();
+    await waitFor(() => expect(cardButton('Job 2')).toHaveFocus());
+  });
+
+  /** A posting server whose list answers `delay` ms late while `slow()` is on. */
+  function slowListServer(items: PostingListItem[], delay: number, extra: Parameters<typeof postingServer>[1] = {}) {
+    let slow = false;
+    const server = postingServer(items, extra);
+    const routes = server.api.fn.getMockImplementation()!;
+    server.api.fn.mockImplementation(async (input, init) => {
+      if (slow && String(input).startsWith('/api/postings?')) await sleep(delay);
+      return routes(input, init);
+    });
+    return { ...server, slow: () => (slow = true) };
+  }
+
+  it('puts the cursor on the posting when the list loads again more than a second after the undo', async () => {
+    const server = slowListServer(three(), 1500);
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await dismissJob2(user);
+    server.slow();
+    await user.keyboard('u');
+    expect(await screen.findByText('Job 2', {}, { timeout: 4000 })).toBeInTheDocument();
+    await waitFor(() => isCursor('Job 2'));
+    await waitFor(() => expect(cardButton('Job 2')).toHaveFocus());
+  });
+
+  it.each([
+    { action: 'the k key', run: (user: ReturnType<typeof userEvent.setup>) => user.keyboard('k'), at: 'Job 1' },
+    { action: 'a click on a card', run: (user: ReturnType<typeof userEvent.setup>) => user.click(cardButton('Job 1')), at: 'Job 1' },
+    { action: 'a new triage', run: (user: ReturnType<typeof userEvent.setup>) => user.keyboard('s'), at: 'Job 3' },
+  ])('leaves the cursor where $action put it when the list loads again after the undo', async ({ run, at }) => {
+    const server = slowListServer(three(), 600);
+    const user = userEvent.setup();
+    const { history, queryClient } = renderApp('/jobs');
+    await dismissJob2(user);
+    server.slow();
+    await user.keyboard('u');
+    await waitFor(() => expect(restoreCalls(server.api)).toHaveLength(1));
+    await run(user);
+    isCursor(at);
+    const search = history.location.search;
+    // A triage cancels the read of the list that the undo started, so the list is read again here, as a live update does.
+    await act(() => queryClient.invalidateQueries());
+    expect(await screen.findByText('Job 2', {}, { timeout: 3000 })).toBeInTheDocument();
+    await sleep(100);
+    isCursor(at);
+    expect(history.location.search).toBe(search);
+  });
+
+  it.each([
+    {
+      action: 'a Tab onto another card',
+      run: async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.tab({ shift: true });
+        expect(cardButton('Job 1')).toHaveFocus();
+      },
+    },
+    { action: 'a scroll of the list', run: async () => void fireEvent.wheel(screen.getByRole('list', { name: /^Job postings/ })) },
+    { action: 'a swipe of the list', run: async () => void fireEvent.touchMove(screen.getByRole('list', { name: /^Job postings/ })) },
+    // A drag of the scrollbar fires a pointerdown on the list itself.
+    { action: 'a press on the scrollbar of the list', run: async () => void fireEvent.pointerDown(screen.getByRole('list', { name: /^Job postings/ })) },
+    { action: 'the PageDown key', run: (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{PageDown}') },
+    { action: 'the End key', run: (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{End}') },
+    { action: 'Space on the list', run: async () => void fireEvent.keyDown(screen.getByRole('list', { name: /^Job postings/ }), { key: ' ' }) },
+  ])('leaves the cursor and the focus where they are after $action when the list loads again after the undo', async ({ run }) => {
+    const server = slowListServer(three(), 600);
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs');
+    await dismissJob2(user);
+    server.slow();
+    await user.keyboard('u');
+    await waitFor(() => expect(restoreCalls(server.api)).toHaveLength(1));
+    await run(user);
+    const cursorCard = screen.getAllByRole('listitem').find((li) => li.getAttribute('aria-current') === 'true');
+    const focused = document.activeElement;
+    const search = history.location.search;
+    expect(await screen.findByText('Job 2', {}, { timeout: 3000 })).toBeInTheDocument();
+    await sleep(100);
+    expect(screen.getAllByRole('listitem').find((li) => li.getAttribute('aria-current') === 'true')).toBe(cursorCard);
+    expect(cardOf('Job 2')).not.toHaveAttribute('aria-current', 'true');
+    expect(document.activeElement).toBe(focused);
+    expect(history.location.search).toBe(search);
+  });
+
+  it('does not count Space on a card as a scroll while the undo waits for the list', async () => {
+    const server = slowListServer(three(), 600);
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await dismissJob2(user);
+    server.slow();
+    await user.keyboard('u');
+    await waitFor(() => expect(restoreCalls(server.api)).toHaveLength(1));
+    fireEvent.keyDown(cardButton('Job 3'), { key: ' ' });
+    expect(await screen.findByText('Job 2', {}, { timeout: 3000 })).toBeInTheDocument();
+    await waitFor(() => isCursor('Job 2'));
+  });
+
+  it('leaves the cursor, the detail view and the focus where they are after a Tab onto another card while a posting is open', async () => {
+    mockMedia({ width: 1440 });
+    const server = slowListServer(three(), 600);
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs');
+    await dismissJob2(user);
+    await user.keyboard('{Enter}');
+    await screen.findByRole('heading', { name: 'Job 3', level: 2 });
+    server.slow();
+    await user.keyboard('u');
+    await waitFor(() => expect(restoreCalls(server.api)).toHaveLength(1));
+    // Focus moves to another card, as a Tab from the detail view back into the list does.
+    act(() => cardButton('Job 1').focus());
+    expect(await screen.findByText('Job 2', {}, { timeout: 3000 })).toBeInTheDocument();
+    await sleep(100);
+    isCursor('Job 3');
+    expect(history.location.search).toBe('?id=3');
+    expect(cardButton('Job 1')).toHaveFocus();
+  });
+
+  it('leaves the cursor in the new list when the filters change while the undo waits for the list', async () => {
+    const server = slowListServer([...three(), makeItem('4', 55)], 600);
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs');
+    await dismissJob2(user);
+    // The cursor stands on Job 4, the third card, so the new list does not put it on Job 2 by its place.
+    await user.keyboard('j');
+    await waitFor(() => expect(cardButton('Job 4')).toHaveFocus());
+    server.slow();
+    await user.keyboard('u');
+    await waitFor(() => expect(restoreCalls(server.api)).toHaveLength(1));
+    act(() => history.push('/jobs?minScore=50'));
+    expect(await screen.findByText('Job 2', {}, { timeout: 3000 })).toBeInTheDocument();
+    await sleep(100);
+    expect(cardOf('Job 2')).not.toHaveAttribute('aria-current', 'true');
+    expect(cardButton('Job 2')).not.toHaveFocus();
+  });
+
+  it('leaves the cursor where it is when the detail view closes with Escape while the undo waits for the list', async () => {
+    mockMedia({ width: 1440 });
+    const server = slowListServer(three(), 1500);
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs');
+    await dismissJob2(user);
+    await user.keyboard('{Enter}');
+    await screen.findByRole('heading', { name: 'Job 3', level: 2 });
+    // The detail view of Job 3 has focus, and the undo has no posting to return to there.
+    server.slow();
+    await user.keyboard('u');
+    await waitFor(() => expect(restoreCalls(server.api)).toHaveLength(1));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(history.location.search).toBe(''));
+    expect(await screen.findByText('Job 2', {}, { timeout: 4000 })).toBeInTheDocument();
+    await sleep(100);
+    isCursor('Job 3');
+    expect(cardButton('Job 2')).not.toHaveFocus();
+  });
+
+  it('opens the posting the detail view showed, not the first in list order, after the undo of a bulk action from there', async () => {
+    mockMedia({ width: 1440 });
+    const { api } = postingServer([...three(), makeItem('4', 50)]);
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs?id=1');
+    await screen.findByRole('heading', { name: 'Job 1', level: 2 });
+    // Job 1 and Job 2 are selected, and the detail view shows Job 2.
+    for (const key of ['x', 'j', 'x']) await user.keyboard(key);
+    await waitFor(() => expect(history.location.search).toBe('?id=2'));
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    await user.keyboard('d');
+    await waitFor(() => expect(history.location.search).toBe('?id=3'));
+
+    await user.keyboard('u');
+    await waitFor(() => expect(restoreCalls(api)).toHaveLength(1));
+    expect(await screen.findByText('Job 1', { selector: '[role="list"] *' })).toBeInTheDocument();
+    await waitFor(() => isCursor('Job 2'));
+    await sleep(100);
+    expect(history.location.search).toBe('?id=2');
+    isCursor('Job 2');
+  });
+
+  it('focuses the card under the cursor after the undo control when the filters hide the posting that came back', async () => {
+    const items = [makeItem('1', 90), makeItem('2', 40), makeItem('3', 80), makeItem('4', 70)];
+    const { all } = postingServer(items, {
+      'GET /api/postings': (_c, url) => {
+        const min = Number(url.searchParams.get('minScore') ?? 0);
+        const list = [...all.values()].filter((i) => (i.triageStatus === 'new' || i.triageStatus === 'saved') && (i.match?.totalScore ?? 0) >= min);
+        return { items: list, total: list.length, nextOffset: null };
+      },
+    });
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs');
+    await dismissJob2(user);
+    await closeToast(user, /Dismissed “Job 2”/);
+    act(() => history.push('/jobs?minScore=50'));
+    await waitFor(() => expect(history.location.search).toBe('?minScore=50'));
+    await waitFor(() => isCursor('Job 3'));
+
+    const control = await screen.findByRole('button', { name: 'Undo · Dismissed “Job 2”.' });
+    await user.click(control);
+    await waitFor(() => expect(all.get('2')?.triageStatus).toBe('new'));
+    await waitFor(() => expect(cardButton('Job 3')).toHaveFocus());
+    isCursor('Job 3');
+    expect(screen.queryByText('Job 2')).not.toBeInTheDocument();
+  });
+
+  it('moves the cursor but leaves focus in the full-screen detail view on a phone when the user undoes from there', async () => {
+    mockMedia({ coarse: true, width: 430 });
+    const { api } = postingServer(three());
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs?id=1');
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Job 1', level: 2 })).toHaveFocus());
+
+    await user.click(detailView().getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Job 2', level: 2 })).toHaveFocus());
+    await user.keyboard('u');
+    await waitFor(() => expect(restoreCalls(api)).toHaveLength(1));
+    expect(await screen.findByText('Job 1', { selector: '[role="list"] *' })).toBeInTheDocument();
+    expect(history.location.search).toBe('?id=1');
+    await waitFor(() => isCursor('Job 1'));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Job 1', level: 2 })).toHaveFocus());
+    await sleep(100);
+    expect(detailView().getByRole('heading', { name: 'Job 1', level: 2 })).toHaveFocus();
+  });
+
+  it('moves the cursor and focuses the heading of the returned posting when focus was in the detail view beside the list at 1440px', async () => {
+    mockMedia({ width: 1440 });
+    const { api } = postingServer(three());
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs?id=1');
+    await screen.findByRole('heading', { name: 'Job 1', level: 2 });
+
+    await user.click(detailView().getByRole('button', { name: 'Dismiss' }));
+    const heading = await screen.findByRole('heading', { name: 'Job 2', level: 2 });
+    await user.click(heading);
+    expect(heading).toHaveFocus();
+    await user.keyboard('u');
+    await waitFor(() => expect(restoreCalls(api)).toHaveLength(1));
+    await screen.findByRole('heading', { name: 'Job 1', level: 2 });
+    expect(history.location.search).toBe('?id=1');
+    await waitFor(() => isCursor('Job 1'));
+    // The detail view renders anew for Job 1, so the heading that had focus is gone. The heading of Job 1 takes focus.
+    await waitFor(() => expect(detailView().getByRole('heading', { name: 'Job 1', level: 2 })).toHaveFocus());
+    await sleep(100);
+    expect(detailView().getByRole('heading', { name: 'Job 1', level: 2 })).toHaveFocus();
+  });
+
+  it('focuses the heading of the returned posting when the detail view showed another posting and had focus', async () => {
+    mockMedia({ width: 1440 });
+    postingServer(three());
+    const user = userEvent.setup();
+    const { history } = renderApp('/jobs');
+    await dismissJob2(user);
+    await user.click(cardButton('Job 3'));
+    const heading = await screen.findByRole('heading', { name: 'Job 3', level: 2 });
+    await user.click(heading);
+    expect(heading).toHaveFocus();
+
+    await user.keyboard('u');
+    await waitFor(() => expect(history.location.search).toBe('?id=2'));
+    await waitFor(() => isCursor('Job 2'));
+    await waitFor(() => expect(detailView().getByRole('heading', { name: 'Job 2', level: 2 })).toHaveFocus());
+    expect(cardButton('Job 2')).not.toHaveFocus();
   });
 });
 

@@ -248,7 +248,7 @@ All corners are square, rules are 1px hairlines, and no surface casts a shadow. 
 - Tiles that touch across a 6px channel, linked by triangular notches.
 - Large tabular score numerals in weight 800.
 - Color fills an opened card and the detail tiles from the top in 420ms.
-- A card moves to its new place in 420ms when a score changes its rank. A column change and a scroll do not animate. The keyboard cursor stays on its posting.
+- A card moves to its new place in 420ms when a score changes its rank. A column change and a scroll do not animate. The keyboard cursor stays on its posting, except after an undo, which puts it on the posting that came back.
 
 ## Colors
 

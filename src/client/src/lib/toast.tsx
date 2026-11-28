@@ -6,7 +6,8 @@ export interface Toast {
   id: number;
   message: string;
   tone: 'info' | 'error';
-  action?: { label: string; run: () => void | Promise<void> };
+  /** `run` gets the button that ran it. `undoId` marks the button as the Undo of that undo entry, for the focus check of an undo. */
+  action?: { label: string; run: (from: HTMLElement) => void | Promise<void>; undoId?: number };
 }
 
 const toastStore = createStore<Toast[]>([]);
@@ -59,6 +60,8 @@ export interface UndoEntry {
   toastShown: boolean;
   /** For a triage that moved the detail view on: the posting the detail view showed. */
   returnTo?: string;
+  /** For a triage: the postings it acted on, which its undo brings back. */
+  postingIds?: readonly string[];
 }
 
 export interface UndoToast {
@@ -67,6 +70,18 @@ export interface UndoToast {
   /** Reverts the action. On failure it reports the error itself and then throws, so the undo counts as not done. */
   undo: () => Promise<void>;
   returnTo?: string;
+  postingIds?: readonly string[];
+}
+
+/** Where focus was when an undo started, before its message or the undo control closed and took a focus on it along. */
+export interface UndoFocus {
+  /** The element that had focus. */
+  focused: Element | null;
+  /**
+   * True when the undo ran from an Undo button, the button of its message or the undo control, also when a click did not
+   * focus it, as in Safari. Also true when the `u` key ran it while focus was on such a button.
+   */
+  onUndo: boolean;
 }
 
 type UndoSlots = Record<UndoKind, UndoEntry | null>;
@@ -74,8 +89,8 @@ type UndoSlots = Record<UndoKind, UndoEntry | null>;
 const NO_UNDO: UndoSlots = { triage: null, stage: null };
 const undoStore = createStore<UndoSlots>(NO_UNDO);
 /** The toast id and the run function of each entry that can still run. */
-const undoRuns = new Map<number, { toastId: number; run: () => Promise<boolean> }>();
-const undoneListeners = new Set<(entry: UndoEntry) => void>();
+const undoRuns = new Map<number, { toastId: number; run: (from?: Element | null) => Promise<boolean> }>();
+const undoneListeners = new Set<(entry: UndoEntry, focus: UndoFocus) => void>();
 let nextUndoId = 1;
 
 function setSlot(kind: UndoKind, entry: UndoEntry | null): void {
@@ -93,12 +108,23 @@ function latestOf(slots: UndoSlots, kind?: UndoKind): UndoEntry | null {
  * The undo runs at most once, from the toast, `undoLast()` or the undo control. An undo that fails counts as not
  * done: it stays the latest undo of its kind, unless a newer action of that kind took its place meanwhile.
  */
-export function showUndoToast({ kind, message, undo, returnTo }: UndoToast): UndoEntry {
-  const entry: UndoEntry = { id: nextUndoId++, kind, message, toastShown: true, ...(returnTo !== undefined && { returnTo }) };
+export function showUndoToast({ kind, message, undo, returnTo, postingIds }: UndoToast): UndoEntry {
+  const entry: UndoEntry = {
+    id: nextUndoId++,
+    kind,
+    message,
+    toastShown: true,
+    ...(returnTo !== undefined && { returnTo }),
+    ...(postingIds !== undefined && { postingIds }),
+  };
   let done = false;
-  const run = async (): Promise<boolean> => {
+  /** `from` is the Undo button that ran it, if a button did. */
+  const run = async (from?: Element | null): Promise<boolean> => {
     if (done) return false;
     done = true;
+    // Read before the message or the undo control closes, because focus on its button leaves with it.
+    const focused = document.activeElement;
+    const focus: UndoFocus = { focused, onUndo: !!from || (focused instanceof HTMLElement && focused.dataset.undo === String(entry.id)) };
     const own = undoRuns.get(entry.id);
     undoRuns.delete(entry.id);
     if (own) dismissToast(own.toastId);
@@ -115,10 +141,10 @@ export function showUndoToast({ kind, message, undo, returnTo }: UndoToast): Und
       }
       return true;
     }
-    for (const fn of undoneListeners) fn(entry);
+    for (const fn of undoneListeners) fn(entry, focus);
     return true;
   };
-  const toastId = showToast({ message, tone: 'info', action: { label: 'Undo', run: () => void run() } });
+  const toastId = showToast({ message, tone: 'info', action: { label: 'Undo', run: (from) => void run(from), undoId: entry.id } });
   const before = undoStore.get()[kind];
   if (before && !before.toastShown) undoRuns.delete(before.id);
   undoRuns.set(entry.id, { toastId, run });
@@ -136,20 +162,23 @@ export function useLastUndo(kind?: UndoKind): UndoEntry | null {
   return latestOf(useStore(undoStore), kind);
 }
 
-/** Runs the latest undo of `kind`, or without a kind the newest of any kind. Returns false when nothing can be undone. */
-export async function undoLast(kind?: UndoKind): Promise<boolean> {
+/**
+ * Runs the latest undo of `kind`, or without a kind the newest of any kind. Returns false when nothing can be undone.
+ * `from` is the button that runs it, such as the undo control. The `u` key passes none.
+ */
+export async function undoLast(kind?: UndoKind, from?: Element | null): Promise<boolean> {
   const entry = getLastUndo(kind);
   if (!entry) return false;
   const own = undoRuns.get(entry.id);
   if (!own) return false;
-  return own.run();
+  return own.run(from);
 }
 
 /**
- * Calls `listener` after an undo has reverted its action, from any of its three places.
- * Not called when the undo failed. Returns the function that stops it.
+ * Calls `listener` after an undo has reverted its action, from any of its three places, with where focus was when the
+ * undo started. Not called when the undo failed. Returns the function that stops it.
  */
-export function onUndone(listener: (entry: UndoEntry) => void): () => void {
+export function onUndone(listener: (entry: UndoEntry, focus: UndoFocus) => void): () => void {
   undoneListeners.add(listener);
   return () => undoneListeners.delete(listener);
 }
@@ -192,7 +221,12 @@ export function Toaster() {
             {/* Both buttons take a finger: 44px high, the action at least 64px wide, 16px apart. */}
             <span className="flex shrink-0 items-center gap-4">
               {t.action && (
-                <button type="button" className="h-11 min-w-16 px-3 font-bold underline decoration-2 hover:bg-surface-2" onClick={() => void t.action!.run()}>
+                <button
+                  type="button"
+                  data-undo={t.action.undoId}
+                  className="h-11 min-w-16 px-3 font-bold underline decoration-2 hover:bg-surface-2"
+                  onClick={(e) => void t.action!.run(e.currentTarget)}
+                >
                   {t.action.label}
                 </button>
               )}

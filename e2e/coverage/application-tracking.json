@@ -21,6 +21,15 @@
     },
     "Move fails": {
       "unit": "src/client/src/features/board/BoardPage.test.tsx › returns the card to its column and reports the error when the move fails"
+    },
+    "User moves a card with the keyboard": {
+      "unit": "src/client/src/features/board/BoardPage.test.tsx › keeps the focus on the card through a sequence of keyboard moves"
+    },
+    "Keyboard move fails": {
+      "unit": "src/client/src/features/board/BoardPage.test.tsx › keeps the focus on the card when a keyboard move fails and the card returns to its column"
+    },
+    "User moves a card with the stage menu": {
+      "unit": "src/client/src/features/board/BoardPage.test.tsx › moves the focus to the stage menu of the card in its new column after a move with the menu, and scrolls the card into view"
     }
   },
   "Notes and dates": {

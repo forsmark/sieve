@@ -168,12 +168,7 @@ export async function runKeyboardTriage({ page, api, t, base }) {
     await cardCount(12);
     assertEqual(await page.evaluate(CARD_IDS), ids, 'order of the cards after undo');
     assertEqual(await listIds(), ids, 'GET /api/postings after undo');
-    // The card returns before the posting under the cursor, and the cursor stays on that posting (DESIGN.md: "The keyboard
-    // cursor stays on its posting"). No spec moves the cursor in the list back to the posting of the undone action.
-    await cursorAt(2);
-    // The checks below start on card 1.
-    await page.press('k');
-    await cursorAt(1);
+    await page.waitFor(`${CURSOR_INDEX} === 1`, { message: 'the cursor on card 1' });
   });
 
   await t.check('s then r: r restores a saved posting to "new"', async () => {
@@ -248,11 +243,8 @@ export async function runKeyboardTriage({ page, api, t, base }) {
     await until(async () => (await api.get('/api/applications')).length === 0, { message: 'GET /api/applications to return no application' });
     await cardCount(12);
     assertEqual(await page.evaluate(CARD_IDS), ids, 'order of the cards after undo');
-    // As after the undo of the dismissal, the cursor stays on its posting, now card 3.
-    await cursorAt(3);
-    // The check below starts on card 2.
-    await page.press('k');
-    await cursorAt(2);
+    // The cursor goes back to the posting that came back, card 2.
+    await page.waitFor(`${CURSOR_INDEX} === 2`, { message: 'the cursor on card 2' });
   });
 
   // ---- Triage with the detail open
