@@ -34,7 +34,8 @@ export function effectsFor(event: ServerEvent): EventEffects {
     case 'match.updated':
       return { invalidate: [qk.posting(event.postingId), qk.status], patchPostings: [event.postingId], refreshList: false };
     case 'queue.changed':
-      return { invalidate: [qk.status, qk.activity], patchPostings: [], refreshList: false };
+      // An automatic analysis enters the queue, so the count of the last 24 hours in Settings changes.
+      return { invalidate: [qk.status, qk.activity, qk.analysisSettings], patchPostings: [], refreshList: false };
     case 'llm.status':
       return { invalidate: [qk.status, qk.llm], patchPostings: [], refreshList: false };
     case 'profile.updated':

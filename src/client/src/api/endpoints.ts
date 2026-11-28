@@ -1,5 +1,6 @@
 import type {
   ActivityDto,
+  AnalysisSettingsDto,
   ApplicationDto,
   ApplicationEventDto,
   BackupDto,
@@ -50,13 +51,15 @@ export interface LlmState {
   available: boolean | null;
 }
 
-export type LlmSaveInput = Omit<LlmSettingsDto, 'claudeModel' | 'writingModel' | 'writingEffort'>;
+export type LlmSaveInput = Pick<LlmSettingsDto, 'provider' | 'baseUrl' | 'model' | 'apiKey' | 'claudeModel' | 'claudeEffort'>;
 
 export interface LlmSaveResult {
   saved: boolean;
   health: HealthDto;
   settings: LlmSettingsDto;
 }
+
+export type AnalysisSettingsInput = Pick<AnalysisSettingsDto, 'model' | 'effort' | 'autoEnabled' | 'autoThreshold'>;
 
 export interface NotificationPatch {
   enabled?: boolean;
@@ -126,6 +129,10 @@ export const api = {
   /** The server answers 400 with `saved: false` when a new provider does not respond. */
   saveLlm: (s: LlmSaveInput) => request<LlmSaveResult>('/api/llm', { method: 'PUT', body: s, acceptStatus: [400] }),
   testLlm: () => request<HealthDto>('/api/llm/test', { method: 'POST' }),
+
+  // Expanded analysis
+  analysisSettings: () => request<AnalysisSettingsDto>('/api/analysis/settings'),
+  saveAnalysisSettings: (s: AnalysisSettingsInput) => request<AnalysisSettingsDto>('/api/analysis/settings', { method: 'PUT', body: s }),
 
   // Matching control
   pauseMatching: () => request<{ paused: boolean }>('/api/matching/pause', { method: 'POST' }),

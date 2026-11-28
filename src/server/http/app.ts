@@ -15,9 +15,17 @@ import { createApplication, listApplicationEvents, listApplications, removeAppli
 import { ClearError, clearPostings, clearPreview } from '../ingestion/clear';
 import { separateDuplicate } from '../ingestion/ingest';
 import { isLlmAvailable, probe, saveLlmSettings } from '../llm';
-import { CLAUDE_CODE_MODEL, WRITING_EFFORT, WRITING_MODEL } from '../llm/claude-code';
+import { CLAUDE_EFFORTS, CLAUDE_EFFORT_IDS, CLAUDE_MODELS, CLAUDE_MODEL_IDS, WRITING_EFFORT, WRITING_MODEL } from '../llm/claude-code';
 import { letterFileName, renderLetterPdf } from '../letters/pdf';
-import { MatchAnalysisError, applyAnalysisScore, deleteMatchAnalysis, requestMatchAnalyses, requestMatchAnalysis } from '../analysis/service';
+import {
+  MatchAnalysisError,
+  applyAnalysisScore,
+  deleteMatchAnalysis,
+  requestMatchAnalyses,
+  requestMatchAnalysis,
+  saveAnalysisSettings,
+} from '../analysis/service';
+import { AUTO_ANALYSES_PER_DAY, autoAnalysesLastDay } from '../analysis/auto';
 import { CoverLetterError, deleteCoverLetter, getCoverLetter, requestCoverLetter, saveCoverLetterText } from '../letters/service';
 import { planRescore, rescorePostings } from '../matching/rescore';
 import { getNotificationSettings, regenerateTopic, saveNotificationSettings, sendTestNotification, subscribeUrl } from '../notifications/service';
@@ -29,6 +37,7 @@ import { getSchedule, updateSchedule } from '../sources/schedule';
 import { ApplicationStage, StructuredProfile, TriageStatus } from '../../shared/schemas';
 import type {
   ActivityDto,
+  AnalysisSettingsDto,
   FailedTaskDto,
   LlmSettingsDto,
   LogDto,
@@ -65,8 +74,14 @@ function notificationDto(): NotificationSettingsDto {
   return { ...s, subscribeUrl: subscribeUrl(s), appBaseUrl: getSetting('app.baseUrl') };
 }
 
+const claudeLists = () => ({ claudeModels: CLAUDE_MODELS.map((m) => ({ ...m })), claudeEfforts: CLAUDE_EFFORTS.map((e) => ({ ...e })) });
+
+function analysisSettingsDto(): AnalysisSettingsDto {
+  return { ...getSetting('analysis'), ...claudeLists(), autoQueuedLastDay: autoAnalysesLastDay(), autoLimit: AUTO_ANALYSES_PER_DAY };
+}
+
 function llmDto(): LlmSettingsDto {
-  return { ...getSetting('llm'), claudeModel: CLAUDE_CODE_MODEL, writingModel: WRITING_MODEL, writingEffort: WRITING_EFFORT };
+  return { ...getSetting('llm'), writingModel: WRITING_MODEL, writingEffort: WRITING_EFFORT, ...claudeLists() };
 }
 
 export function statusDto(): StatusDto {
@@ -160,7 +175,17 @@ const llmSchema = z.object({
   baseUrl: z.string().trim().max(500),
   model: z.string().trim().max(200),
   apiKey: z.string().max(500).default(''),
-  claudeEffort: z.enum(['low', 'medium']),
+  // Left out, the stored choice stays. Nothing stored means Haiku 5.5 at low effort.
+  claudeModel: z.enum(CLAUDE_MODEL_IDS).optional(),
+  claudeEffort: z.enum(CLAUDE_EFFORT_IDS).optional(),
+});
+
+const analysisSettingsSchema = z.object({
+  model: z.enum(CLAUDE_MODEL_IDS),
+  effort: z.enum(CLAUDE_EFFORT_IDS),
+  autoEnabled: z.boolean(),
+  // Kept in 0 to 100 on save, as the notification threshold is.
+  autoThreshold: z.number(),
 });
 
 const MIME: Record<string, string> = {
@@ -349,6 +374,13 @@ export function createApp(opts: AppOptions = {}): Hono {
 
   // ---- Expanded match analysis
 
+  app.get('/api/analysis/settings', (c) => c.json(analysisSettingsDto()));
+
+  app.put('/api/analysis/settings', async (c) => {
+    saveAnalysisSettings(analysisSettingsSchema.parse(await c.req.json()));
+    return c.json(analysisSettingsDto());
+  });
+
   app.post('/api/postings/:id/analysis', (c) => c.json(requestMatchAnalysis(c.req.param('id')), 202));
 
   app.post('/api/postings/:id/analysis/apply-score', (c) => c.json(applyAnalysisScore(c.req.param('id'))));
@@ -492,7 +524,12 @@ export function createApp(opts: AppOptions = {}): Hono {
 
   app.put('/api/llm', async (c) => {
     const body = llmSchema.parse(await c.req.json());
-    const result = await saveLlmSettings(body);
+    const current = getSetting('llm');
+    const result = await saveLlmSettings({
+      ...body,
+      claudeModel: body.claudeModel ?? current.claudeModel,
+      claudeEffort: body.claudeEffort ?? current.claudeEffort,
+    });
     return c.json({ ...result, settings: llmDto() }, result.saved ? 200 : 400);
   });
 

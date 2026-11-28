@@ -35,6 +35,7 @@ const TABLES = [
   'notifications',
   'cover_letters',
   'match_analyses',
+  'auto_analysis_log',
 ];
 
 /** Test helper. Removes all rows. Refuses to run on a file database. */

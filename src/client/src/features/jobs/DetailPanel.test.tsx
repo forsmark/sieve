@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { MatchDetail, PostingDetail } from '../../../../shared/api';
 import { STATUS, makeItem, mockApi, renderApp } from '../../test-utils';
 import { resetToastsForTests } from '../../lib/toast';
@@ -21,6 +22,21 @@ function match(extra: Partial<MatchDetail> = {}): MatchDetail {
     softViolations: [],
     provider: 'local',
     model: 'm',
+    ...extra,
+  };
+}
+
+function detailFor(id: string, m: MatchDetail, extra: Partial<PostingDetail> = {}): PostingDetail {
+  const item = makeItem(id, 82);
+  return {
+    ...item,
+    description: 'Build things.',
+    facts: null,
+    sourceLinks: [{ id, source: 'jobindex', url: item.url, primary: true }],
+    application: null,
+    coverLetter: null,
+    matchAnalysis: null,
+    match: m,
     ...extra,
   };
 }
@@ -73,7 +89,7 @@ describe('detail mosaic', () => {
   it('puts the facts and the description before the cover letter and the analysis on a mosaic narrower than 768px', async () => {
     open(match());
     const facts = await tile('Facts');
-    const description = await tile('Description');
+    const description = await tile(/^Description/);
     const letter = await tile('Cover letter');
     const analysis = await tile('Expanded analysis');
     const sources = await tile(/^Sources/);
@@ -114,5 +130,82 @@ describe('detail mosaic', () => {
     expect(within(missing).getByRole('list', { name: 'Missing skills' })).toHaveTextContent('Go');
     expect(missing).toHaveClass('@md:col-span-3');
     expect(await tile('Matched skills (2)')).toHaveClass('@md:col-span-3', '@md:notch-down');
+  });
+});
+
+describe('description', () => {
+  beforeEach(() => resetToastsForTests());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetToastsForTests();
+  });
+
+  const TEXT = 'Build things with TypeScript and React.';
+  const disclosure = () => screen.findByRole('button', { name: /^Description/ });
+
+  it('starts collapsed: the heading is a button that says it shows the text, and the text is not there', async () => {
+    open(match(), { description: TEXT });
+    const button = await disclosure();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    // Collapsed, the body is not rendered, so the button points at nothing.
+    expect(button).not.toHaveAttribute('aria-controls');
+    expect(button).toHaveTextContent(/^DescriptionShow$/);
+    expect(button.closest('h3')).not.toBeNull();
+    expect(screen.queryByText(TEXT)).not.toBeInTheDocument();
+    // The whole heading row takes the tap, at least 44px high on a touch screen.
+    expect(button).toHaveClass('w-full', 'touch:min-h-11');
+  });
+
+  it('shows the full description when the user activates the heading, and hides it on the next activation', async () => {
+    open(match(), { description: TEXT });
+    const user = userEvent.setup();
+    const button = await disclosure();
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(button).toHaveTextContent(/Hide$/);
+    const text = screen.getByText(TEXT);
+    expect(text.closest(`#${CSS.escape(button.getAttribute('aria-controls')!)}`)).not.toBeNull();
+    // The keyboard works too.
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).not.toHaveAttribute('aria-controls');
+    expect(screen.queryByText(TEXT)).not.toBeInTheDocument();
+  });
+
+  it('opens the next posting with its description collapsed after the user expanded the one before', async () => {
+    const items = [makeItem('7', 82), makeItem('8', 70)];
+    const details: Record<string, PostingDetail> = {
+      '7': detailFor('7', match(), { description: 'First text.' }),
+      '8': detailFor('8', match(), { description: 'Second text.' }),
+    };
+    mockApi({
+      'GET /api/auth/me': () => ({ authRequired: false, authenticated: true }),
+      'GET /api/status': () => STATUS,
+      'GET /api/sources': () => [],
+      'GET /api/postings': () => ({ items, total: 2, nextOffset: null }),
+      'GET /api/postings/7': () => details['7'],
+      'GET /api/postings/8': () => details['8'],
+      'PATCH /api/postings/7': () => ({ previous: [] }),
+      'PATCH /api/postings/8': () => ({ previous: [] }),
+    });
+    const { history } = renderApp('/jobs?id=7');
+    const user = userEvent.setup();
+    await user.click(await disclosure());
+    expect(await screen.findByText('First text.')).toBeInTheDocument();
+
+    history.push('/jobs?id=8');
+    await screen.findByRole('heading', { name: 'Job 8', level: 2 });
+    await waitFor(() => expect(screen.queryByText('First text.')).not.toBeInTheDocument());
+    expect(await disclosure()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Second text.')).not.toBeInTheDocument();
+  });
+
+  it('states that the source gave no description and offers nothing to expand', async () => {
+    open(match(), { description: null });
+    const heading = await screen.findByRole('heading', { name: 'Description', level: 3 });
+    expect(within(heading.closest('section')!).getByText('The source gave no description for this posting.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Description/ })).not.toBeInTheDocument();
+    expect(within(heading).queryByRole('button')).not.toBeInTheDocument();
   });
 });

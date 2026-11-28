@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ClearPreviewDto, LlmSettingsDto, SourceDto } from '../../../../shared/api';
+import type { AnalysisSettingsDto, ClearPreviewDto, LlmSettingsDto, SourceDto } from '../../../../shared/api';
 import { STATUS, mockApi, renderApp } from '../../test-utils';
 import { resetToastsForTests } from '../../lib/toast';
 import { mockMedia } from '../../test/media';
@@ -15,6 +15,18 @@ const LLM: LlmSettingsDto = {
   claudeModel: 'claude-haiku-5-5',
   writingModel: 'claude-fable-5-2',
   writingEffort: 'medium',
+  claudeModels: [
+    { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+    { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+    { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+    { id: 'claude-fable-5-2', label: 'Fable 5.2' },
+  ],
+  claudeEfforts: [
+    { id: 'low', label: 'Low' },
+    { id: 'medium', label: 'Medium' },
+    { id: 'high', label: 'High' },
+    { id: 'xhigh', label: 'Extra high' },
+  ],
 };
 
 function source(id: string, name: string, keywords: boolean): SourceDto {
@@ -69,6 +81,53 @@ describe('settings', () => {
     const section = within(await screen.findByRole('region', { name: 'Language model' }));
     expect(await section.findByRole('radio', { name: 'Claude Code' })).toBeChecked();
     expect(section.getByText('Your data leaves this machine.')).toBeInTheDocument();
+  });
+
+  it('saves the Claude model and effort that the user selects', async () => {
+    const api = mockApi({
+      'GET /api/auth/me': () => ({ authRequired: false, authenticated: true }),
+      'GET /api/status': () => STATUS,
+      'GET /api/sources': () => [],
+      'GET /api/llm': () => ({ settings: { ...LLM, provider: 'claude-code' }, available: true }),
+      'PUT /api/llm': (c) => ({ saved: true, health: { reachable: true, modelAvailable: true }, settings: { ...LLM, ...(c.body as object) } }),
+    });
+    const user = userEvent.setup();
+    renderApp('/settings');
+    const section = within(await screen.findByRole('region', { name: 'Language model' }));
+    const model = await section.findByRole('combobox', { name: 'Model' });
+    const effort = section.getByRole('combobox', { name: 'Effort' });
+    expect(model).toHaveValue('claude-haiku-5-5');
+    expect(effort).toHaveValue('low');
+    // The lists come from the server. Extra high is the top effort, and max is not offered.
+    expect(
+      within(model)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Haiku 5.5', 'Sonnet 5.5', 'Opus 5.5', 'Fable 5.2']);
+    expect(
+      within(effort)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Low', 'Medium', 'High', 'Extra high']);
+
+    await user.selectOptions(model, 'Sonnet 5.5');
+    await user.selectOptions(effort, 'Extra high');
+    await user.click(section.getByRole('button', { name: 'Save and test' }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/api/llm')?.body).toMatchObject({
+        provider: 'claude-code',
+        claudeModel: 'claude-sonnet-5-5',
+        claudeEffort: 'xhigh',
+      }),
+    );
+  });
+
+  it('names only the CV digest and the cover letters in the note about the fixed model', async () => {
+    setup(LLM);
+    const section = within(await screen.findByRole('region', { name: 'Language model' }));
+    const note = (await section.findByText(/always use/)).closest('[role="note"]') as HTMLElement;
+    expect(note).toHaveTextContent('The CV digest and cover letters always use Fable 5.2 at medium effort.');
+    expect(note).not.toHaveTextContent(/analysis/i);
   });
 
   it('warns the user when no search terms are saved', async () => {
@@ -160,6 +219,125 @@ describe('settings', () => {
     const result = await section.findByText(/Provider:/);
     expect(result.closest('[role="status"]')).toHaveTextContent('Provider: responds. Model: not available.');
     expect(section.getByText('The model qwen3 is not installed.')).toBeInTheDocument();
+  });
+});
+
+const ANALYSIS: AnalysisSettingsDto = {
+  model: 'claude-fable-5-2',
+  effort: 'medium',
+  autoEnabled: false,
+  autoThreshold: 75,
+  claudeModels: LLM.claudeModels,
+  claudeEfforts: LLM.claudeEfforts,
+  autoQueuedLastDay: 0,
+  autoLimit: 20,
+};
+
+describe('expanded analysis', () => {
+  beforeEach(() => resetToastsForTests());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetToastsForTests();
+  });
+
+  function setupAnalysis(initial: AnalysisSettingsDto = ANALYSIS) {
+    // The test changes what the server returns, as a new automatic analysis does.
+    const server = { settings: initial };
+    const api = mockApi({
+      'GET /api/auth/me': () => ({ authRequired: false, authenticated: true }),
+      'GET /api/status': () => STATUS,
+      'GET /api/sources': () => [],
+      'GET /api/llm': () => ({ settings: LLM, available: true }),
+      'GET /api/analysis/settings': () => server.settings,
+      'PUT /api/analysis/settings': (c) => ({ ...server.settings, ...(c.body as object) }),
+    });
+    const user = userEvent.setup();
+    const { queryClient } = renderApp('/settings');
+    return { api, user, server, queryClient };
+  }
+  const region = async () => within(await screen.findByRole('region', { name: 'Expanded analysis' }));
+  /** The count line. Its number is a span of its own. */
+  const countOf = (section: ReturnType<typeof within>) =>
+    section.findByText((_: string, el: Element | null) => el?.tagName === 'P' && !!el.textContent?.startsWith('Automatic analyses in the last 24 hours'));
+
+  it('follows the language model section, with a link in the section navigation', async () => {
+    setupAnalysis();
+    const nav = within(await screen.findByRole('navigation', { name: 'Settings sections' }));
+    const links = nav.getAllByRole('link').map((l) => l.textContent);
+    expect(links.indexOf('Expanded analysis')).toBe(links.indexOf('Language model') + 1);
+    expect(nav.getByRole('link', { name: 'Expanded analysis' })).toHaveAttribute('href', '#analysis');
+    const llm = await screen.findByRole('region', { name: 'Language model' });
+    const analysis = await screen.findByRole('region', { name: 'Expanded analysis' });
+    expect(llm.compareDocumentPosition(analysis) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows Fable 5.2 at medium effort and the automatic analysis off with the threshold 75 by default', async () => {
+    const { user } = setupAnalysis();
+    const section = await region();
+    expect(await section.findByRole('combobox', { name: 'Model' })).toHaveDisplayValue('Fable 5.2');
+    expect(section.getByRole('combobox', { name: 'Effort' })).toHaveDisplayValue('Medium');
+    const auto = section.getByRole('checkbox', { name: 'Analyze new postings that score high' });
+    expect(auto).not.toBeChecked();
+    // The threshold field shows only while the automatic analysis is on.
+    expect(section.queryByLabelText('Score threshold')).not.toBeInTheDocument();
+    await user.click(auto);
+    expect(section.getByLabelText('Score threshold')).toHaveValue(75);
+  });
+
+  it('saves the model, the effort, the switch and the threshold that the user chooses', async () => {
+    const { api, user } = setupAnalysis();
+    const section = await region();
+    await user.selectOptions(await section.findByRole('combobox', { name: 'Model' }), 'Opus 5.5');
+    await user.selectOptions(section.getByRole('combobox', { name: 'Effort' }), 'High');
+    await user.click(section.getByRole('checkbox', { name: 'Analyze new postings that score high' }));
+    const threshold = section.getByLabelText('Score threshold');
+    await user.clear(threshold);
+    await user.type(threshold, '82');
+    await user.click(section.getByRole('button', { name: 'Save analysis settings' }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.method === 'PUT' && c.path === '/api/analysis/settings')?.body).toEqual({
+        model: 'claude-opus-5-5',
+        effort: 'high',
+        autoEnabled: true,
+        autoThreshold: 82,
+      }),
+    );
+  });
+
+  it('states that each analysis sends the CV text and the posting text to Anthropic and counts against the Claude usage', async () => {
+    setupAnalysis();
+    const section = await region();
+    const note = await section.findByRole('note');
+    expect(note).toHaveTextContent('Each analysis sends your CV text and the posting text to Anthropic and counts against your Claude usage.');
+  });
+
+  it('states how many of the 20 automatic analyses were queued in the last 24 hours', async () => {
+    setupAnalysis({ ...ANALYSIS, autoEnabled: true, autoQueuedLastDay: 12 });
+    const section = await region();
+    expect(await countOf(section)).toHaveTextContent(/^Automatic analyses in the last 24 hours: 12 of 20\.$/);
+  });
+
+  it('keeps the unsaved choices when a new count arrives from the server', async () => {
+    const { user, server, queryClient } = setupAnalysis({ ...ANALYSIS, autoQueuedLastDay: 3 });
+    const section = await region();
+    const model = await section.findByRole('combobox', { name: 'Model' });
+    await user.selectOptions(model, 'Opus 5.5');
+    await user.click(section.getByRole('checkbox', { name: 'Analyze new postings that score high' }));
+
+    server.settings = { ...ANALYSIS, autoQueuedLastDay: 4 };
+    await act(() => queryClient.invalidateQueries({ queryKey: ['analysis-settings'] }));
+    await waitFor(async () => expect(await countOf(section)).toHaveTextContent('Automatic analyses in the last 24 hours: 4 of 20.'));
+    expect(section.getByRole('combobox', { name: 'Model' })).toHaveDisplayValue('Opus 5.5');
+    expect(section.getByRole('checkbox', { name: 'Analyze new postings that score high' })).toBeChecked();
+    expect(section.getByRole('button', { name: 'Save analysis settings' })).toBeEnabled();
+  });
+
+  it('says that new postings get none and a start by hand still works when the limit is used up', async () => {
+    setupAnalysis({ ...ANALYSIS, autoEnabled: true, autoQueuedLastDay: 20 });
+    const section = await region();
+    expect(await countOf(section)).toHaveTextContent(
+      'Automatic analyses in the last 24 hours: 20 of 20. New postings get none until the oldest is 24 hours old. You can still start an analysis by hand.',
+    );
   });
 });
 

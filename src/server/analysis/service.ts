@@ -3,13 +3,15 @@ import { sqlite, parseJson } from '../kernel/db';
 import { nowIso } from '../kernel/clock';
 import { publish } from '../kernel/events';
 import { errorMessage } from '../kernel/logger';
+import { getSetting, setSetting, type SettingsMap } from '../kernel/settings';
 import { enqueue, registerHandler } from '../kernel/tasks';
-import { generateWritingObject } from '../llm';
+import { ProviderUnavailableError, generateAnalysisObject } from '../llm';
+import { dropAutomaticAnalysis, isAutomaticTask, takeOverAutomaticAnalysis } from './auto';
 import { computeVersions, getEffectiveProfile, getPreferences, getProfile } from '../profile/service';
 import { previewTotal, storeScore } from '../matching/handlers';
 import type { MatchAnalysisContent, MatchAnalysisDto } from '../../shared/api';
 
-/** The largest number of postings in one request. Each analysis is one call of the writing model. */
+/** The largest number of postings in one request. Each analysis is one call of the analysis model. */
 export const MAX_ANALYSES_PER_REQUEST = 20;
 
 interface AnalysisRow {
@@ -51,6 +53,13 @@ function toDto(r: AnalysisRow): MatchAnalysisDto {
   };
 }
 
+/** Stores the analysis settings. The threshold is rounded and kept in 0 to 100, as the notification threshold is. */
+export function saveAnalysisSettings(next: SettingsMap['analysis']): SettingsMap['analysis'] {
+  const value = { ...next, autoThreshold: Math.max(0, Math.min(100, Math.round(next.autoThreshold))) };
+  setSetting('analysis', value);
+  return getSetting('analysis');
+}
+
 export function getMatchAnalysis(postingId: string): MatchAnalysisDto | null {
   const r = sqlite.prepare('SELECT * FROM match_analyses WHERE posting_id = ?').get(postingId) as AnalysisRow | undefined;
   return r ? toDto(r) : null;
@@ -58,6 +67,7 @@ export function getMatchAnalysis(postingId: string): MatchAnalysisDto | null {
 
 /**
  * Starts the expanded analysis for each posting. A posting whose analysis already runs is skipped.
+ * When that analysis is an automatic one that still waits, it moves up to the priority of requested work.
  * An earlier analysis stays readable until the new one is ready.
  * Returns the identifiers of the postings that were queued.
  */
@@ -72,7 +82,11 @@ export function requestMatchAnalyses(postingIds: string[]): string[] {
   for (const id of ids) {
     if (!sqlite.prepare('SELECT id FROM postings WHERE id = ?').get(id)) continue;
     const existing = sqlite.prepare('SELECT state FROM match_analyses WHERE posting_id = ?').get(id) as { state: string } | undefined;
-    if (existing?.state === 'pending') continue;
+    if (existing?.state === 'pending') {
+      // A waiting automatic analysis becomes a requested one, and counts as started by this request.
+      if (takeOverAutomaticAnalysis(id)) queued.push(id);
+      continue;
+    }
     sqlite
       .prepare(
         `INSERT INTO match_analyses (posting_id, state, updated_at) VALUES (?, 'pending', ?)
@@ -226,7 +240,7 @@ export function registerMatchAnalysisHandler(): void {
       .filter(Boolean)
       .join('\n\n');
     try {
-      const { data, model } = await generateWritingObject(
+      const { data, model } = await generateAnalysisObject(
         AnalysisOutput,
         [
           { role: 'system', content: SYSTEM },
@@ -240,6 +254,8 @@ export function registerMatchAnalysisHandler(): void {
         .run(JSON.stringify(data), model, now, now, postingId);
       publish({ type: 'posting.updated', postingId });
     } catch (err) {
+      // An automatic analysis that fails because Claude Code is not available leaves no trace and frees its place.
+      if (err instanceof ProviderUnavailableError && isAutomaticTask(ctx.id)) return dropAutomaticAnalysis(postingId);
       // The task does not retry. The user sees the cause and starts the analysis again.
       fail(errorMessage(err));
     }

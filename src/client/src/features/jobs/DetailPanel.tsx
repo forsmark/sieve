@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { MatchDetail, PostingDetail, TriageAction } from '../../../../shared/api';
@@ -372,13 +372,7 @@ function Detail({
           </Tile>
         )}
 
-        <Tile color="beige" className={cx('col-span-6', f && '@3xl:col-span-4')} order={7} title="Description">
-          {d.description ? (
-            <div className="max-w-[70ch] text-[15px] leading-relaxed whitespace-pre-wrap">{d.description}</div>
-          ) : (
-            <p className="text-muted">The source gave no description for this posting.</p>
-          )}
-        </Tile>
+        <DescriptionTile key={d.id} description={d.description} className={cx('col-span-6', f && '@3xl:col-span-4')} />
 
         <Tile color="ground" className="col-span-6 @max-3xl:order-1" order={8} title={`Sources (${d.sourceLinks.length})`}>
           <ul className="flex flex-wrap gap-x-5 gap-y-1">
@@ -410,6 +404,23 @@ function Detail({
   );
 }
 
+/** The description starts collapsed. The key is the posting id, so each posting opens collapsed. */
+function DescriptionTile({ description, className }: { description: string | null; className: string }) {
+  const [open, setOpen] = useState(false);
+  if (!description) {
+    return (
+      <Tile color="beige" className={className} order={7} title="Description">
+        <p className="text-muted">The source gave no description for this posting.</p>
+      </Tile>
+    );
+  }
+  return (
+    <Tile color="beige" className={className} order={7} title="Description" collapsible={{ open, onToggle: () => setOpen((o) => !o) }}>
+      <div className="max-w-[70ch] text-[15px] leading-relaxed whitespace-pre-wrap">{description}</div>
+    </Tile>
+  );
+}
+
 type TileColor = 'yellow' | 'blue' | 'pink' | 'beige' | 'ground';
 
 /** One tile of the detail mosaic. A color field carries near-black text. A notch points to the tile that follows from this one. */
@@ -419,6 +430,7 @@ function Tile({
   notch,
   order = 0,
   className,
+  collapsible,
   children,
 }: {
   color: TileColor;
@@ -426,8 +438,11 @@ function Tile({
   notch?: 'right' | 'down';
   order?: number;
   className?: string;
+  /** The heading becomes a button that shows and hides the body. The body is not rendered while collapsed. */
+  collapsible?: { open: boolean; onToggle: () => void };
   children: ReactNode;
 }) {
+  const bodyId = useId();
   return (
     <section
       className={cx(
@@ -440,8 +455,32 @@ function Tile({
       )}
       style={{ animation: `tile-in 420ms cubic-bezier(0.16, 1, 0.3, 1) ${order * 45}ms backwards` }}
     >
-      {title && <h3 className="mb-3 text-base font-bold">{title}</h3>}
-      {children}
+      {title && collapsible ? (
+        <h3 className="text-base font-bold">
+          {/* The whole heading row is the button. On a touch screen it is at least 44px high. */}
+          <button
+            type="button"
+            aria-expanded={collapsible.open}
+            // The body exists only while open, so the button points at it only then.
+            aria-controls={collapsible.open ? bodyId : undefined}
+            onClick={collapsible.onToggle}
+            className="-my-1 flex w-full items-center gap-2 py-1 text-left touch:min-h-11"
+          >
+            <Icon name="chevron-down" className={cx('transition-transform', !collapsible.open && '-rotate-90')} />
+            {title}
+            <span className="ml-auto text-[13px] font-semibold underline decoration-current/40 underline-offset-2">{collapsible.open ? 'Hide' : 'Show'}</span>
+          </button>
+        </h3>
+      ) : (
+        title && <h3 className="mb-3 text-base font-bold">{title}</h3>
+      )}
+      {collapsible
+        ? collapsible.open && (
+            <div id={bodyId} className="mt-3">
+              {children}
+            </div>
+          )
+        : children}
     </section>
   );
 }

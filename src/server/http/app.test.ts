@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { sqlite } from '../kernel/db';
 import { publish } from '../kernel/events';
 import { getSetting, setSetting } from '../kernel/settings';
-import { enqueue, registerHandler, whenIdle } from '../kernel/tasks';
+import { enqueue, registerHandler, setLaneBlocked, whenIdle } from '../kernel/tasks';
 import { ingestPosting } from '../ingestion/ingest';
 import { registerCoverLetterHandler } from '../letters/service';
 import { registerMatchAnalysisHandler } from '../analysis/service';
@@ -529,7 +529,108 @@ describe('language model and notification settings', () => {
     expect(bad.status).toBe(400);
     expect(bad.json).toMatchObject({ saved: false, health: { detail: 'endpoint is unreachable' } });
     expect(getSetting('llm').provider).toBe('claude-code');
-    expect((await call('PUT', '/api/llm', { ...next, claudeEffort: 'high' })).status).toBe(400);
+    expect((await call('PUT', '/api/llm', { ...next, claudeEffort: 'max' })).status).toBe(400);
+  });
+
+  it('saves a Claude model and effort from the lists, returns both lists, and refuses a model or effort outside them', async () => {
+    const got = (await call('GET', '/api/llm')).json.settings;
+    expect(got.claudeModels.map((m: { label: string }) => m.label)).toEqual(['Haiku 5.5', 'Sonnet 5.5', 'Opus 5.5', 'Fable 5.2']);
+    expect(got.claudeEfforts.map((e: { id: string }) => e.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
+    const next = { ...getSetting('llm'), provider: 'claude-code', claudeModel: 'claude-sonnet-5-5', claudeEffort: 'xhigh' };
+    const ok = await call('PUT', '/api/llm', next);
+    expect(ok.status).toBe(200);
+    expect(ok.json.settings).toMatchObject({ provider: 'claude-code', claudeModel: 'claude-sonnet-5-5', claudeEffort: 'xhigh' });
+    expect((await call('GET', '/api/llm')).json.settings).toMatchObject({ claudeModel: 'claude-sonnet-5-5', claudeEffort: 'xhigh' });
+
+    const unknown = await call('PUT', '/api/llm', { ...next, claudeModel: 'claude-opus-9' });
+    expect(unknown.status).toBe(400);
+    const max = await call('PUT', '/api/llm', { ...next, claudeEffort: 'max' });
+    expect(max.status).toBe(400);
+    expect(getSetting('llm')).toMatchObject({ claudeModel: 'claude-sonnet-5-5', claudeEffort: 'xhigh' });
+
+    // A save that leaves out the model and the effort keeps the stored choice.
+    const { claudeModel: _m, claudeEffort: _e, ...rest } = next;
+    expect((await call('PUT', '/api/llm', rest)).json.settings).toMatchObject({ claudeModel: 'claude-sonnet-5-5', claudeEffort: 'xhigh' });
+  });
+
+  it('keeps the stored facts and scores when the user changes the Claude model or the effort, and later work uses the new choice', async () => {
+    saveProfileEdits(PROFILE);
+    await call('PUT', '/api/llm', { ...getSetting('llm'), provider: 'claude-code' });
+    const first = add({ externalId: 'm1' });
+    await whenIdle();
+    const before = sqlite.prepare('SELECT * FROM matches WHERE posting_id = ?').get(first) as Record<string, unknown>;
+    expect(before).toMatchObject({ state: 'scored' });
+    const calls = { ...stub.calls };
+
+    const saved = await call('PUT', '/api/llm', { ...getSetting('llm'), claudeModel: 'claude-opus-5-5', claudeEffort: 'high' });
+    expect(saved.status).toBe(200);
+    await whenIdle();
+    expect(sqlite.prepare('SELECT * FROM matches WHERE posting_id = ?').get(first)).toEqual(before);
+    expect((await call('GET', '/api/matching/stale')).json).toEqual({ rulesOnly: 0, judge: 0, extract: 0 });
+    expect((await call('GET', `/api/postings/${first}`)).json.match.stale).toBe(false);
+    expect(stub.calls).toEqual(calls);
+    expect(getSetting('llm')).toMatchObject({ claudeModel: 'claude-opus-5-5', claudeEffort: 'high' });
+  });
+
+  it('returns the analysis settings with their defaults, the lists, and the count of the last 24 hours', async () => {
+    const got = await call('GET', '/api/analysis/settings');
+    expect(got.status).toBe(200);
+    expect(got.json).toMatchObject({
+      model: 'claude-fable-5-2',
+      effort: 'medium',
+      autoEnabled: false,
+      autoThreshold: 75,
+      autoQueuedLastDay: 0,
+      autoLimit: 20,
+    });
+    expect(got.json.claudeModels.map((m: { id: string }) => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2']);
+    expect(got.json.claudeEfforts.at(-1)).toEqual({ id: 'xhigh', label: 'Extra high' });
+
+    const clock = fakeClock();
+    const insert = sqlite.prepare('INSERT INTO auto_analysis_log (posting_id, queued_at) VALUES (?, ?)');
+    for (let i = 0; i < 12; i++) insert.run(`p${i}`, new Date(clock.now() - i * 3_600_000).toISOString());
+    insert.run('old', new Date(clock.now() - 25 * 3_600_000).toISOString());
+    expect((await call('GET', '/api/analysis/settings')).json).toMatchObject({ autoQueuedLastDay: 12, autoLimit: 20 });
+  });
+
+  it('shows the default model and effort when a stored model or effort is not in the lists, and the forms can save again', async () => {
+    const store = sqlite.prepare(`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, '2026-11-28T10:00:00Z')`);
+    store.run('llm', JSON.stringify({ ...getSetting('llm'), provider: 'claude-code', claudeModel: 'claude-opus-9', claudeEffort: 'max' }));
+    store.run('analysis', JSON.stringify({ model: 'claude-opus-9', effort: 'max', autoEnabled: true, autoThreshold: 80 }));
+    expect((await call('GET', '/api/llm')).json.settings).toMatchObject({ provider: 'claude-code', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low' });
+    expect((await call('GET', '/api/analysis/settings')).json).toMatchObject({
+      model: 'claude-fable-5-2',
+      effort: 'medium',
+      autoEnabled: true,
+      autoThreshold: 80,
+    });
+    // What the forms send back from these values is accepted.
+    const llm = (await call('GET', '/api/llm')).json.settings;
+    const { provider, baseUrl, model, apiKey, claudeModel, claudeEffort } = llm;
+    expect((await call('PUT', '/api/llm', { provider, baseUrl, model, apiKey, claudeModel, claudeEffort })).status).toBe(200);
+    expect((await call('PUT', '/api/analysis/settings', { model: 'claude-fable-5-2', effort: 'medium', autoEnabled: true, autoThreshold: 80 })).status).toBe(
+      200,
+    );
+  });
+
+  it('saves the analysis settings, keeps the threshold in 0 to 100, and refuses a model or effort outside the lists', async () => {
+    const body = { model: 'claude-opus-5-5', effort: 'high', autoEnabled: true, autoThreshold: 82.4 };
+    const saved = await call('PUT', '/api/analysis/settings', body);
+    expect(saved.status).toBe(200);
+    expect(saved.json).toMatchObject({ model: 'claude-opus-5-5', effort: 'high', autoEnabled: true, autoThreshold: 82 });
+    expect(getSetting('analysis')).toEqual({ model: 'claude-opus-5-5', effort: 'high', autoEnabled: true, autoThreshold: 82 });
+
+    expect((await call('PUT', '/api/analysis/settings', { ...body, autoThreshold: 140 })).json.autoThreshold).toBe(100);
+    expect(getSetting('analysis').autoThreshold).toBe(100);
+    expect((await call('PUT', '/api/analysis/settings', { ...body, autoThreshold: -5 })).json.autoThreshold).toBe(0);
+
+    expect((await call('PUT', '/api/analysis/settings', { ...body, model: 'claude-opus-9' })).status).toBe(400);
+    expect((await call('PUT', '/api/analysis/settings', { ...body, effort: 'max' })).status).toBe(400);
+    expect((await call('PUT', '/api/analysis/settings', { ...body, autoThreshold: 'high' })).status).toBe(400);
+    expect(getSetting('analysis')).toMatchObject({ model: 'claude-opus-5-5', effort: 'high', autoThreshold: 0 });
+    // The analysis settings run no test of the matching provider.
+    stub.healthResult = { reachable: false, modelAvailable: false };
+    expect((await call('PUT', '/api/analysis/settings', { ...body, autoEnabled: false })).status).toBe(200);
   });
 
   it('enables notifications, shows the subscribe link, regenerates the topic, and sends a test', async () => {
@@ -807,6 +908,37 @@ describe('expanded match analysis', () => {
     await withCv();
     expect((await call('POST', '/api/postings/nope/analysis')).status).toBe(404);
     expect(stub.calls.analysis).toBe(0);
+  });
+
+  it('counts a waiting automatic analysis that the user analyzes from the list as started', async () => {
+    await withCv();
+    await call('PUT', '/api/analysis/settings', { model: 'claude-fable-5-2', effort: 'medium', autoEnabled: true, autoThreshold: 0 });
+    setLaneBlocked('writing', true);
+    try {
+      const id = add();
+      await whenIdle();
+      expect((await call('GET', `/api/postings/${id}`)).json.matchAnalysis).toMatchObject({ state: 'pending' });
+      expect((await call('POST', '/api/postings/bulk', { ids: [id], action: 'analyze' })).json).toMatchObject({ queued: 1 });
+    } finally {
+      setLaneBlocked('writing', false);
+    }
+  });
+
+  it('leaves the total and the part scores of a scored posting as they were when its analysis is ready', async () => {
+    await withCv();
+    const id = add();
+    await whenIdle();
+    const scores = () =>
+      sqlite.prepare('SELECT total_score, skills_score, experience_score, preference_score, location_score, state FROM matches WHERE posting_id = ?').get(id);
+    const before = scores();
+    expect(before).toMatchObject({ state: 'scored' });
+    // The stub's analysis proposes other part scores: 95, 90 and 70.
+    await call('POST', `/api/postings/${id}/analysis`);
+    await whenIdle();
+    const detail = (await call('GET', `/api/postings/${id}`)).json;
+    expect(detail.matchAnalysis).toMatchObject({ state: 'ready', scoreApplied: false });
+    expect(scores()).toEqual(before);
+    expect(detail.match.totalScore).toBe((before as { total_score: number }).total_score);
   });
 
   it('analyzes one posting from the posting, the CV, the preferences, and the earlier score', async () => {

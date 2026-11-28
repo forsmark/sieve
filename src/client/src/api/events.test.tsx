@@ -11,7 +11,7 @@ describe('effectsFor: SSE event to query invalidation', () => {
     [{ type: 'posting.added', postingId: 'p1' }, [['status'], ['clear-preview']], [], true],
     [{ type: 'posting.updated', postingId: 'p1' }, [['posting', 'p1'], ['status'], ['clear-preview']], ['p1'], false],
     [{ type: 'match.updated', postingId: 'p1' }, [['posting', 'p1'], ['status']], ['p1'], false],
-    [{ type: 'queue.changed' }, [['status'], ['activity']], [], false],
+    [{ type: 'queue.changed' }, [['status'], ['activity'], ['analysis-settings']], [], false],
     [{ type: 'llm.status', available: false }, [['status'], ['llm']], [], false],
     [{ type: 'profile.updated' }, [['profile'], ['status']], [], true],
     [

@@ -78,7 +78,7 @@ describe('expanded match analysis', () => {
   it('starts the analysis and shows that the model works', async () => {
     const { api: mock, user } = setup(null, { [`POST ${PATH}`]: () => analysis({ state: 'pending', content: null, generatedAt: null, model: null }) });
     await user.click(await screen.findByRole('button', { name: 'Run expanded analysis' }));
-    expect(await screen.findByText(/Fable 5.2 analyzes the match/)).toBeInTheDocument();
+    expect(await screen.findByText(/Claude analyzes the match/)).toBeInTheDocument();
     expect(mock.calls.filter((c) => c.method === 'POST' && c.path === PATH)).toHaveLength(1);
   });
 

@@ -17,6 +17,15 @@
     },
     "Analysis fails": {
       "unit": "src/server/http/app.test.ts › keeps the earlier analysis when a new one fails, and deletes on request"
+    },
+    "User selects the analysis model": {
+      "unit": "src/server/llm/llm.test.ts › runs later analyses with Opus 5.5 at high effort after the user selects it, and match work keeps its own choice"
+    },
+    "Default analysis model": {
+      "unit": "src/server/llm/llm.test.ts › runs the analysis with Fable 5.2 at medium effort when the user selected no analysis model and no effort"
+    },
+    "Analysis leaves the score alone": {
+      "unit": "src/server/http/app.test.ts › leaves the total and the part scores of a scored posting as they were when its analysis is ready"
     }
   },
   "Analysis content": {
@@ -39,6 +48,64 @@
     },
     "Data notice": {
       "unit": "src/client/src/features/jobs/MatchAnalysis.test.tsx › offers the analysis and says that the CV goes to Anthropic"
+    }
+  },
+  "Automatic analysis": {
+    "Automatic analysis is off by default": {
+      "unit": "src/server/analysis/auto.test.ts › queues no analysis for a first score of 90 while the user has not turned it on"
+    },
+    "New posting scores at the threshold": {
+      "unit": "src/server/analysis/auto.test.ts › queues an analysis behind requested work for a new posting whose first score is 75 at the threshold 75"
+    },
+    "New posting scores below the threshold": {
+      "unit": "src/server/analysis/auto.test.ts › queues no analysis for a first score of 74 at the threshold 75"
+    },
+    "User changes the threshold": {
+      "unit": "src/server/analysis/auto.test.ts › queues no analysis for a first score of 80 after the user sets the threshold to 85"
+    },
+    "Rescore moves a posting above the threshold": {
+      "unit": "src/server/analysis/auto.test.ts › queues no analysis when a rescore moves an already scored posting above the threshold"
+    },
+    "Turning it on leaves earlier postings alone": {
+      "unit": "src/server/analysis/auto.test.ts › queues nothing for postings scored above the threshold before the user turned it on"
+    },
+    "Posting already has an analysis": {
+      "unit": "src/server/analysis/auto.test.ts › queues no second analysis when the user started one before the first score"
+    },
+    "Dismissed posting": {
+      "unit": "src/server/analysis/auto.test.ts › queues no analysis for a posting that the user dismissed before its first score, or that the automatic dismissal dismissed at it"
+    },
+    "Requested work goes first": {
+      "unit": "src/server/analysis/auto.test.ts › runs a requested cover letter and a requested analysis of another posting before the automatic analyses that wait"
+    },
+    "User asks for a waiting automatic analysis": {
+      "unit": "src/server/analysis/auto.test.ts › runs a waiting automatic analysis that the user asks for before the other automatic analyses"
+    },
+    "Settings state the cost": {
+      "unit": "src/client/src/features/settings/SettingsPage.test.tsx › states that each analysis sends the CV text and the posting text to Anthropic and counts against the Claude usage"
+    }
+  },
+  "Automatic analysis limit": {
+    "Limit is reached": {
+      "unit": "src/server/analysis/auto.test.ts › queues no analysis after 20 in the last 24 hours, and the user can still start one by hand"
+    },
+    "Limit frees up": {
+      "unit": "src/server/analysis/auto.test.ts › queues an analysis again once the oldest of the last 20 was queued more than 24 hours ago"
+    },
+    "Analysis by hand does not count": {
+      "unit": "src/server/analysis/auto.test.ts › does not count analyses that the user starts by hand"
+    },
+    "Removed analyses still count": {
+      "unit": "src/server/analysis/auto.test.ts › still counts an automatic analysis that the user removed, or that a clear of the postings deleted, within 24 hours"
+    },
+    "Settings show the count": {
+      "unit": "src/client/src/features/settings/SettingsPage.test.tsx › states how many of the 20 automatic analyses were queued in the last 24 hours"
+    },
+    "Claude Code is not available": {
+      "unit": "src/server/analysis/auto.test.ts › leaves no analysis and frees the place when an automatic analysis fails because Claude Code is not available"
+    },
+    "Automatic analysis times out": {
+      "unit": "src/server/analysis/auto.test.ts › keeps an automatic analysis that timed out as failed with the cause, and counts it toward the limit"
     }
   }
 }

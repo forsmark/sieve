@@ -80,13 +80,19 @@
       "unit": "src/server/llm/llm.test.ts › uses the local endpoint when the user selected no provider"
     },
     "User selects Claude Code": {
-      "unit": "src/server/llm/llm.test.ts › runs later match work through the command with Haiku 5.5 at medium effort after the user saves that selection"
+      "unit": "src/server/llm/llm.test.ts › runs later match work through the command with Sonnet 5.5 at high effort after the user saves that selection"
     },
     "Claude Code is not installed": {
       "unit": "src/server/llm/llm.test.ts › keeps the earlier provider and reports the cause when the new provider does not respond"
     },
     "Provider change keeps scores": {
       "unit": "src/server/matching/matching.test.ts › keeps facts and scores valid when the provider changes, and uses the new provider for later work"
+    },
+    "Default Claude model": {
+      "unit": "src/server/llm/llm.test.ts › runs match work with Haiku 5.5 at low effort when Claude Code is selected with no stored model and no effort"
+    },
+    "Model change keeps scores": {
+      "unit": "src/server/http/app.test.ts › keeps the stored facts and scores when the user changes the Claude model or the effort, and later work uses the new choice"
     }
   },
   "Language model outage handling": {

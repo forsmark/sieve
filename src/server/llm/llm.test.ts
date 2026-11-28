@@ -6,11 +6,33 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { subscribe, type AppEvent } from '../kernel/events';
-import { getSetting } from '../kernel/settings';
+import { sqlite } from '../kernel/db';
+import { getSetting, setSetting } from '../kernel/settings';
 import { enqueue, isLaneBlocked, registerHandler, whenIdle } from '../kernel/tasks';
 import { resetAll, stubLlm, tasksOf } from '../testing/helpers';
-import { CLAUDE_CODE_MODEL, WRITING_EFFORT, WRITING_MODEL, createClaudeCodeClient } from './claude-code';
-import { createClient, generateObject, getClient, getWritingClient, probe, saveLlmSettings, setLlmClientForTests, setWritingClientForTests } from './index';
+import {
+  CLAUDE_CODE_MODEL,
+  CLAUDE_EFFORTS,
+  CLAUDE_MODELS,
+  WRITING_EFFORT,
+  WRITING_MODEL,
+  createClaudeCodeClient,
+  timeoutFor,
+  type ClaudeEffort,
+} from './claude-code';
+import {
+  createClient,
+  generateAnalysisObject,
+  generateObject,
+  generateWritingObject,
+  getAnalysisClient,
+  getClient,
+  getWritingClient,
+  probe,
+  saveLlmSettings,
+  setLlmClientForTests,
+  setWritingClientForTests,
+} from './index';
 import { createOpenAiClient } from './openai';
 import { InvalidOutputError, ProviderUnavailableError } from './types';
 
@@ -206,28 +228,108 @@ describe('Claude Code client', () => {
     expect(call.args.join(' ')).not.toContain('Job in Aarhus.');
   });
 
-  it('runs later match work through the command with Haiku 5.5 at medium effort after the user saves that selection', async () => {
-    // The fake command is named "claude", so the client that the saved settings build finds it on the PATH.
+  /** Puts the fake command on the PATH as `claude`, so the clients that the settings build find it. */
+  async function withFakeOnPath(fn: () => Promise<void>): Promise<void> {
     const path = process.env.PATH;
     process.env.PATH = `${dir}:${path ?? ''}`;
     try {
-      expect(getSetting('llm')).toMatchObject({ provider: 'local', claudeEffort: 'low' });
-      const result = await saveLlmSettings({ ...getSetting('llm'), provider: 'claude-code', claudeEffort: 'medium' });
-      expect(result).toMatchObject({ saved: true, health: { reachable: true, detail: '9.9.9 (Claude Code)' } });
-      expect(getSetting('llm')).toMatchObject({ provider: 'claude-code', claudeEffort: 'medium' });
-      // The health check sent no model request.
-      expect(calls()).toHaveLength(0);
-
-      expect(getClient()).toMatchObject({ provider: 'claude-code', model: 'claude-haiku-5-5' });
-      const out = await generateObject(Answer, MESSAGES, { name: 'posting_facts' });
-      expect(out).toEqual({ data: { city: 'Aarhus', score: 7 }, provider: 'claude-code', model: 'claude-haiku-5-5' });
-      expect(calls()).toHaveLength(1);
-      const call = calls()[0]!;
-      expect(call.args[call.args.indexOf('--model') + 1]).toBe('claude-haiku-5-5');
-      expect(call.args[call.args.indexOf('--effort') + 1]).toBe('medium');
+      await fn();
     } finally {
       process.env.PATH = path;
     }
+  }
+  const argOf = (call: { args: string[] }, flag: string) => call.args[call.args.indexOf(flag) + 1];
+
+  it('runs later match work through the command with Sonnet 5.5 at high effort after the user saves that selection', async () => {
+    await withFakeOnPath(async () => {
+      expect(getSetting('llm')).toMatchObject({ provider: 'local', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low' });
+      const result = await saveLlmSettings({ ...getSetting('llm'), provider: 'claude-code', claudeModel: 'claude-sonnet-5-5', claudeEffort: 'high' });
+      expect(result).toMatchObject({ saved: true, health: { reachable: true, detail: '9.9.9 (Claude Code)' } });
+      expect(getSetting('llm')).toMatchObject({ provider: 'claude-code', claudeModel: 'claude-sonnet-5-5', claudeEffort: 'high' });
+      // The health check sent no model request.
+      expect(calls()).toHaveLength(0);
+
+      expect(getClient()).toMatchObject({ provider: 'claude-code', model: 'claude-sonnet-5-5' });
+      const out = await generateObject(Answer, MESSAGES, { name: 'posting_facts' });
+      expect(out).toEqual({ data: { city: 'Aarhus', score: 7 }, provider: 'claude-code', model: 'claude-sonnet-5-5' });
+      expect(calls()).toHaveLength(1);
+      expect(argOf(calls()[0]!, '--model')).toBe('claude-sonnet-5-5');
+      expect(argOf(calls()[0]!, '--effort')).toBe('high');
+    });
+  });
+
+  it('runs match work with Haiku 5.5 at low effort when Claude Code is selected with no stored model and no effort', async () => {
+    // A value stored before the model choice existed holds neither field.
+    sqlite
+      .prepare(`INSERT INTO settings (key, value, updated_at) VALUES ('llm', ?, ?)`)
+      .run(JSON.stringify({ provider: 'claude-code', baseUrl: 'http://localhost:11434', model: 'gemma3:27b', apiKey: '' }), new Date().toISOString());
+    await withFakeOnPath(async () => {
+      expect(getSetting('llm')).toMatchObject({ provider: 'claude-code', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low' });
+      await generateObject(Answer, MESSAGES, { name: 'posting_facts' });
+      expect(argOf(calls()[0]!, '--model')).toBe('claude-haiku-5-5');
+      expect(argOf(calls()[0]!, '--effort')).toBe('low');
+    });
+  });
+
+  it('passes the default model and effort to the command when the stored ones are not in the lists', async () => {
+    const store = sqlite.prepare(`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, '2026-11-28T10:00:00Z')`);
+    store.run('llm', JSON.stringify({ ...getSetting('llm'), provider: 'claude-code', claudeModel: 'claude-opus-9', claudeEffort: 'max' }));
+    store.run('analysis', JSON.stringify({ model: 'claude-opus-9', effort: 'max', autoEnabled: false, autoThreshold: 75 }));
+    await withFakeOnPath(async () => {
+      await generateObject(Answer, MESSAGES, { name: 'posting_facts' });
+      await generateAnalysisObject(Answer, MESSAGES, { name: 'match_analysis' });
+      const [match, analysis] = calls();
+      expect([argOf(match!, '--model'), argOf(match!, '--effort')]).toEqual(['claude-haiku-5-5', 'low']);
+      expect([argOf(analysis!, '--model'), argOf(analysis!, '--effort')]).toEqual(['claude-fable-5-2', 'medium']);
+    });
+  });
+
+  it('gives a call more time at a higher effort', () => {
+    expect(['low', 'medium', 'high', 'xhigh'].map((e) => timeoutFor(e as ClaudeEffort, 'matching') / 1000)).toEqual([120, 120, 300, 600]);
+    expect(['low', 'medium', 'high', 'xhigh'].map((e) => timeoutFor(e as ClaudeEffort, 'analysis') / 1000)).toEqual([300, 300, 600, 900]);
+  });
+
+  it('offers four models and four efforts, with extra high as the top effort and no max', () => {
+    expect(CLAUDE_MODELS.map((m) => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2']);
+    expect(CLAUDE_EFFORTS).toEqual([
+      { id: 'low', label: 'Low' },
+      { id: 'medium', label: 'Medium' },
+      { id: 'high', label: 'High' },
+      { id: 'xhigh', label: 'Extra high' },
+    ]);
+  });
+
+  it('runs later analyses with Opus 5.5 at high effort after the user selects it, and match work keeps its own choice', async () => {
+    setSetting('llm', { ...getSetting('llm'), provider: 'claude-code', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low' });
+    setSetting('analysis', { ...getSetting('analysis'), model: 'claude-opus-5-5', effort: 'high' });
+    await withFakeOnPath(async () => {
+      expect(getAnalysisClient()).toMatchObject({ provider: 'claude-code', model: 'claude-opus-5-5' });
+      expect(await generateAnalysisObject(Answer, MESSAGES, { name: 'match_analysis' })).toEqual({
+        data: { city: 'Aarhus', score: 7 },
+        model: 'claude-opus-5-5',
+      });
+      await generateObject(Answer, MESSAGES, { name: 'posting_facts' });
+      const [analysis, match] = calls();
+      expect([argOf(analysis!, '--model'), argOf(analysis!, '--effort')]).toEqual(['claude-opus-5-5', 'high']);
+      expect([argOf(match!, '--model'), argOf(match!, '--effort')]).toEqual(['claude-haiku-5-5', 'low']);
+    });
+  });
+
+  it('runs the analysis with Fable 5.2 at medium effort when the user selected no analysis model and no effort', async () => {
+    expect(getSetting('analysis')).toEqual({ model: 'claude-fable-5-2', effort: 'medium', autoEnabled: false, autoThreshold: 75 });
+    await withFakeOnPath(async () => {
+      await generateAnalysisObject(Answer, MESSAGES, { name: 'match_analysis' });
+      expect([argOf(calls()[0]!, '--model'), argOf(calls()[0]!, '--effort')]).toEqual(['claude-fable-5-2', 'medium']);
+    });
+  });
+
+  it('keeps the CV digest and cover letters on Fable 5.2 at medium effort whatever the analysis setting says', async () => {
+    setSetting('analysis', { ...getSetting('analysis'), model: 'claude-haiku-5-5', effort: 'xhigh' });
+    await withFakeOnPath(async () => {
+      expect(getWritingClient()).toMatchObject({ model: 'claude-fable-5-2' });
+      await generateWritingObject(Answer, MESSAGES, { name: 'cover_letter' });
+      expect([argOf(calls()[0]!, '--model'), argOf(calls()[0]!, '--effort')]).toEqual(['claude-fable-5-2', 'medium']);
+    });
   });
 
   it('passes the low effort level', async () => {
@@ -255,6 +357,13 @@ describe('Claude Code client', () => {
     const pid = Number(readFileSync(pidFile, 'utf8'));
     await new Promise((r) => setTimeout(r, 50));
     expect(() => process.kill(pid, 0)).toThrow();
+  });
+
+  it('does not retry a call that timed out', async () => {
+    process.env.FAKE_CLAUDE_MODE = 'hang';
+    const client = createClaudeCodeClient({ effort: 'low', command: fake, timeoutMs: 300 });
+    await expect(client.generateObject(Answer, MESSAGES, { maxAttempts: 3 })).rejects.toThrow('the claude command timed out and was stopped');
+    expect(calls()).toHaveLength(1);
   });
 
   it('reports a missing command as unavailable', async () => {

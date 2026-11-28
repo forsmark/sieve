@@ -432,7 +432,10 @@ describe('jobs view', () => {
 
     // The selected posting is open.
     expect(await screen.findByRole('heading', { name: 'Job 7' })).toBeInTheDocument();
-    expect(within(screen.getByRole('complementary', { name: 'Posting details' })).getByText('Build things.')).toBeInTheDocument();
+    // The description starts collapsed. Expanded, it is the description of this posting.
+    const details = within(screen.getByRole('complementary', { name: 'Posting details' }));
+    fireEvent.click(details.getByRole('button', { name: /^Description/ }));
+    expect(details.getByText('Build things.')).toBeInTheDocument();
 
     // The list request has both filters.
     expect(queries.length).toBeGreaterThan(0);
@@ -725,6 +728,51 @@ describe('jobs view', () => {
     // The keyboard cursor stays on its posting.
     expect(cardOf('Job 2')).toHaveAttribute('aria-current', 'true');
     expect(cardOf('Job 3')).not.toHaveAttribute('aria-current');
+  });
+
+  it('shows on its card that an automatic analysis runs, and then its verdict, from the events of the server', async () => {
+    FakeEventSource.instances = [];
+    vi.stubGlobal('EventSource', FakeEventSource);
+    const items = [makeItem('1', 75)];
+    // The server queued an analysis on the first score. It has no card state until the posting.updated event.
+    let analysis: PostingDetail['matchAnalysis'] = {
+      postingId: '1',
+      state: 'pending',
+      content: null,
+      error: null,
+      model: null,
+      generatedAt: null,
+      updatedAt: '2026-11-28T10:00:00Z',
+      proposedTotal: null,
+      scoreApplied: false,
+    };
+    mockApi({ ...baseRoutes(() => items), 'GET /api/postings/1': () => detailOf(items[0]!, { matchAnalysis: analysis }) });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<App queryClient={queryClient} history={createMemoryHistory({ initialEntries: ['/jobs'] })} />);
+    await screen.findByText('Job 1');
+    expect(within(cardOf('Job 1')).queryByText('Analyzing')).not.toBeInTheDocument();
+
+    act(() => FakeEventSource.instances[0]!.send({ type: 'posting.updated', postingId: '1' }));
+    await waitFor(() => expect(within(cardOf('Job 1')).getByText('Analyzing')).toBeInTheDocument());
+
+    analysis = {
+      ...analysis,
+      state: 'ready',
+      model: 'claude-fable-5-2',
+      generatedAt: '2026-11-28T10:01:00Z',
+      content: {
+        verdict: 'apply',
+        summary: 'You fit.',
+        strengths: [],
+        gaps: [],
+        unknowns: [],
+        positioning: [],
+        scores: { skills: 80, experience: 80, preferences: 70 },
+      },
+    };
+    act(() => FakeEventSource.instances[0]!.send({ type: 'posting.updated', postingId: '1' }));
+    await waitFor(() => expect(within(cardOf('Job 1')).getByText('Analysis: Apply')).toBeInTheDocument());
+    expect(within(cardOf('Job 1')).queryByText('Analyzing')).not.toBeInTheDocument();
   });
 });
 

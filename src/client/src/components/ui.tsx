@@ -434,6 +434,7 @@ const ICON_PATHS = {
   'arrow-left': 'M13 8H3M7 4 3 8l4 4',
   'arrow-up-right': 'M5 11 11 5M6 5h5v5',
   close: 'M4 4l8 8M12 4l-8 8',
+  'chevron-down': 'M4 6l4 4 4-4',
 } as const;
 
 /** Drawn icons in one stroke weight. Each one is decorative, so its control needs a text label. */

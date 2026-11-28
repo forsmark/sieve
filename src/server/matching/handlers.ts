@@ -9,6 +9,7 @@ import { priorityFor } from '../ingestion/ingest';
 import { Judgment, PostingFacts } from '../../shared/schemas';
 import { computeVersions, getEffectiveProfile, getPreferences, judgeInput } from '../profile/service';
 import { queueNotification } from '../notifications/service';
+import { queueAutomaticAnalysis } from '../analysis/auto';
 import { evaluateConstraints, locationScore, totalScore, type SoftViolation } from './rules';
 
 interface PostingRow {
@@ -246,7 +247,10 @@ export function storeScore(postingId: string, manual: boolean): number | null {
   if (isFirstScore && !manual && prefs.autoDismiss.enabled && total < prefs.autoDismiss.threshold && posting.triage_status === 'new') {
     sqlite.prepare(`UPDATE postings SET triage_status = 'dismissed', triage_origin = 'auto' WHERE id = ? AND triage_status = 'new'`).run(posting.id);
   }
-  if (isFirstScore) queueNotification(posting.id, total);
+  if (isFirstScore) {
+    queueNotification(posting.id, total);
+    queueAutomaticAnalysis(posting.id, total);
+  }
   publish({ type: 'match.updated', postingId: posting.id });
   return total;
 }

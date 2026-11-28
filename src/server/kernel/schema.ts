@@ -226,3 +226,17 @@ export const coverLetters = sqliteTable('cover_letters', {
   generatedAt: text('generated_at'),
   updatedAt: text('updated_at').notNull(),
 });
+
+/**
+ * One row for each automatic analysis queued. The daily limit counts these rows, so removing an analysis
+ * or clearing the postings does not free a place. Rows older than 7 days are pruned.
+ */
+export const autoAnalysisLog = sqliteTable(
+  'auto_analysis_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    postingId: text('posting_id').notNull(),
+    queuedAt: text('queued_at').notNull(),
+  },
+  (t) => [index('auto_analysis_log_queued').on(t.queuedAt)],
+);

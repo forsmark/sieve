@@ -42,6 +42,14 @@ export class InvalidOutputError extends Error {
   }
 }
 
+/** The call ran past its time limit and was stopped. It is not retried, so a hung call holds its lane for one time limit only. */
+export class CallTimeoutError extends InvalidOutputError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CallTimeoutError';
+  }
+}
+
 /**
  * JSON schema for a provider. The `$schema` key is removed, because the Claude Code command rejects
  * a schema that names a draft it cannot load, and no provider needs the key.

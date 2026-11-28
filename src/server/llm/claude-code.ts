@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { z } from 'zod';
 import {
+  CallTimeoutError,
   InvalidOutputError,
   ProviderUnavailableError,
   providerJsonSchema,
@@ -10,15 +11,46 @@ import {
   type Message,
 } from './types';
 
-/** The Claude Code provider uses this model for posting extraction and judging. Only the effort level is a setting. */
-export const CLAUDE_CODE_MODEL = 'claude-haiku-5-5';
+/** The models the user can select for matching and for the expanded analysis. Full ids, so a new release never changes the choice. */
+export const CLAUDE_MODELS = [
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+  { id: 'claude-opus-5-5', label: 'Opus 5.5' },
+  { id: 'claude-fable-5-2', label: 'Fable 5.2' },
+] as const;
+
+/** The effort levels the user can select. The `claude` command also takes `max`, which is not offered. */
+export const CLAUDE_EFFORTS = [
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
+  { id: 'xhigh', label: 'Extra high' },
+] as const;
+
+export type ClaudeModel = (typeof CLAUDE_MODELS)[number]['id'];
+export type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number]['id'];
+
+export const CLAUDE_MODEL_IDS = CLAUDE_MODELS.map((m) => m.id) as [ClaudeModel, ...ClaudeModel[]];
+export const CLAUDE_EFFORT_IDS = CLAUDE_EFFORTS.map((e) => e.id) as [ClaudeEffort, ...ClaudeEffort[]];
+
+/** The matching model when the user selected none. */
+export const CLAUDE_CODE_MODEL: ClaudeModel = 'claude-haiku-5-5';
 
 /** Writing tasks, which are the CV digest and cover letters, always use this model at this effort. */
-export const WRITING_MODEL = 'claude-fable-5-2';
-export const WRITING_EFFORT = 'medium';
+export const WRITING_MODEL: ClaudeModel = 'claude-fable-5-2';
+export const WRITING_EFFORT: ClaudeEffort = 'medium';
+
+/**
+ * The time a call may take before it is stopped. A higher effort thinks longer, so it gets more time.
+ * `base` names the base timeout at low and medium effort: 120 s for matching, 300 s for the analysis.
+ */
+export function timeoutFor(effort: ClaudeEffort, base: 'matching' | 'analysis'): number {
+  const steps = base === 'matching' ? { low: 120, medium: 120, high: 300, xhigh: 600 } : { low: 300, medium: 300, high: 600, xhigh: 900 };
+  return steps[effort] * 1000;
+}
 
 export interface ClaudeCodeConfig {
-  effort: 'low' | 'medium';
+  effort: ClaudeEffort;
   /** Default: the matching model. */
   model?: string;
   /** Path or name of the executable. Tests pass a fake one. */
@@ -94,7 +126,7 @@ export function createClaudeCodeClient(cfg: ClaudeCodeConfig): LlmClient {
   async function call(systemPrompt: string, prompt: string, jsonSchema: unknown, signal?: AbortSignal): Promise<unknown> {
     const r = await run(command, args(systemPrompt, jsonSchema), prompt, cfg.timeoutMs ?? 120_000, signal);
     if (r.spawnError) throw new ProviderUnavailableError(`the claude command is not available: ${r.spawnError}`);
-    if (r.timedOut) throw new InvalidOutputError('the claude command timed out and was stopped');
+    if (r.timedOut) throw new CallTimeoutError('the claude command timed out and was stopped');
     let parsed: any = null;
     try {
       parsed = JSON.parse(r.stdout);
@@ -140,7 +172,8 @@ export function createClaudeCodeClient(cfg: ClaudeCodeConfig): LlmClient {
           if (parsed.success) return parsed.data;
           lastError = z.prettifyError(parsed.error);
         } catch (err) {
-          if (err instanceof ProviderUnavailableError) throw err;
+          // A second attempt after a timeout would hold the lane for another full time limit.
+          if (err instanceof ProviderUnavailableError || err instanceof CallTimeoutError) throw err;
           lastError = err instanceof Error ? err.message : String(err);
         }
         prompt = `${user}\n\nYour last answer was rejected: ${lastError}\nAnswer again and fit the schema.`;

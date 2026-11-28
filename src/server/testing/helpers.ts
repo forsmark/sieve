@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { resetDb, sqlite } from '../kernel/db';
 import { setClock } from '../kernel/clock';
 import { setLaneBlocked, whenIdle } from '../kernel/tasks';
-import { setLlmClientForTests, setWritingClientForTests } from '../llm';
+import { setAnalysisClientForTests, setLlmClientForTests, setWritingClientForTests } from '../llm';
 import type { HealthResult, LlmClient } from '../llm/types';
 import type { Judgment, PostingFacts, StructuredProfile } from '../../shared/schemas';
 import type { RawPosting } from '../sources/adapter';
@@ -27,6 +27,7 @@ export async function resetAll(): Promise<void> {
   setLaneBlocked('network', false);
   setLlmClientForTests(null);
   setWritingClientForTests(null);
+  setAnalysisClientForTests(null);
 }
 
 export const FACTS: PostingFacts = {
@@ -129,9 +130,10 @@ export function stubLlm(): StubLlm {
       health: async () => stub.healthResult,
     },
   };
-  // The same stub serves matching calls and writing calls.
+  // The same stub serves matching calls, writing calls and analysis calls.
   setLlmClientForTests(stub.client);
   setWritingClientForTests(stub.client);
+  setAnalysisClientForTests(stub.client);
   return stub;
 }
 

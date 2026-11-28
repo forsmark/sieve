@@ -24,6 +24,18 @@
     },
     "Posting is expired": {
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › opens the detail from ?id= and marks the posting as read"
+    },
+    "Description starts collapsed": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › starts collapsed: the heading is a button that says it shows the text, and the text is not there"
+    },
+    "User expands the description": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › shows the full description when the user activates the heading, and hides it on the next activation"
+    },
+    "Next posting starts collapsed": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › opens the next posting with its description collapsed after the user expanded the one before"
+    },
+    "Posting has no description": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › states that the source gave no description and offers nothing to expand"
     }
   },
   "Shareable view state": {

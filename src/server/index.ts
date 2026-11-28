@@ -10,6 +10,7 @@ import { registerMatchingHandlers } from './matching/handlers';
 import { registerNotifyHandler } from './notifications/service';
 import { recoverPendingLetters, registerCoverLetterHandler } from './letters/service';
 import { recoverPendingAnalyses, registerMatchAnalysisHandler } from './analysis/service';
+import { pruneAutoAnalysisLog } from './analysis/auto';
 import { registerDeriveHandler } from './profile/derive';
 import { markInterruptedRuns } from './sources/runner';
 import { startScheduleTimer, stopScheduleTimer } from './sources/schedule';
@@ -55,6 +56,7 @@ const HOUR = 3_600_000;
 const maintenance = setInterval(() => {
   queueLivenessChecks();
   pruneDoneTasks();
+  pruneAutoAnalysisLog();
   void backupIfDue();
 }, HOUR);
 maintenance.unref();

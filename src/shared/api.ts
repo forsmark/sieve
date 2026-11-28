@@ -258,11 +258,34 @@ export interface LlmSettingsDto {
   baseUrl: string;
   model: string;
   apiKey: string;
-  claudeEffort: 'low' | 'medium';
+  /** The model and effort of matching with the Claude Code provider, as ids from `claudeModels` and `claudeEfforts`. */
   claudeModel: string;
+  claudeEffort: string;
   /** The model for the CV digest and cover letters. It always runs through the claude command. */
   writingModel: string;
   writingEffort: string;
+  claudeModels: ClaudeOptionDto[];
+  claudeEfforts: ClaudeOptionDto[];
+}
+
+/** One model or one effort level that the user can select for Claude Code. */
+export interface ClaudeOptionDto {
+  id: string;
+  label: string;
+}
+
+/** The settings of the expanded analysis, with the lists to select from and the use of the daily limit. */
+export interface AnalysisSettingsDto {
+  model: string;
+  effort: string;
+  autoEnabled: boolean;
+  autoThreshold: number;
+  claudeModels: ClaudeOptionDto[];
+  claudeEfforts: ClaudeOptionDto[];
+  /** Automatic analyses queued in the last 24 hours. */
+  autoQueuedLastDay: number;
+  /** The most automatic analyses in any 24 hours. */
+  autoLimit: number;
 }
 
 export interface HealthDto {

@@ -54,7 +54,7 @@ export function MatchAnalysis({
     <div className="flex flex-col gap-4">
       {pending && (
         <div className="border border-current px-3 py-2 text-[13px] font-medium">
-          <Spinner small label="Fable 5.2 analyzes the match. This takes up to a minute." />
+          <Spinner small label="Claude analyzes the match. This can take several minutes." />
         </div>
       )}
 
@@ -175,9 +175,9 @@ export function MatchAnalysis({
         )}
       </div>
       <p className="max-w-[70ch] text-xs">
-        Fable 5.2 compares the full posting with your CV and preferences through the claude command. Your CV text and the posting text are sent to Anthropic.
-        The analysis changes the score only when you select "Use this score". A later change of your CV or preferences scores the posting again and replaces it.
-        Check its claims against the posting.
+        The analysis model set in Settings compares the full posting with your CV and preferences through the claude command. Your CV text and the posting text
+        are sent to Anthropic. The analysis changes the score only when you select "Use this score". A later change of your CV or preferences scores the posting
+        again and replaces it. Check its claims against the posting.
       </p>
     </div>
   );

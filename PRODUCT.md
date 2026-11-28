@@ -41,7 +41,7 @@ Each score is explained. A language model extracts the facts of a posting and ju
 - Score bands have a text label as well as a color.
 - Postings and letters can be in Danish or English. Interface text is English.
 - Live updates arrive over server-sent events.
-- Two model providers exist for matching: a local endpoint, and Claude Code with Haiku 5.5. The CV digest, cover letters, and the expanded match analysis always use Fable 5.2 through Claude Code.
+- Two model providers exist for matching: a local endpoint, and Claude Code. With Claude Code the user picks the model (Haiku 5.5, Sonnet 5.5, Opus 5.5 or Fable 5.2) and the effort (low, medium, high or extra high). The default is Haiku 5.5 at low effort. The expanded match analysis always runs through Claude Code, with its own model and effort from the same lists, Fable 5.2 at medium effort by default. It can also start on its own for a posting whose first score reaches a threshold, at most 20 times in any 24 hours; this is off by default. The CV digest and cover letters always use Fable 5.2 at medium effort through Claude Code.
 - Stack: React 19, Vite, Tailwind 4, framer-motion, TanStack Query, Router, and Virtual. The server is Hono with SQLite.
 - Undecided: whether keyboard-first triage is a binding requirement. Keyboard shortcuts exist today.
 - The interface has one theme, on a dark grey ground. The user decided this on 2026-11-11.

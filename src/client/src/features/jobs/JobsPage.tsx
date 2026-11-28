@@ -601,7 +601,7 @@ export function JobsPage() {
               <Button
                 size="sm"
                 variant="ghost"
-                title="Fable 5.2 analyzes each selected posting. Your CV text and the posting text are sent to Anthropic."
+                title="Claude analyzes each selected posting. Your CV text and the posting text are sent to Anthropic."
                 onClick={() => bulkOther.mutate({ ids: [...selection], action: 'analyze' })}
               >
                 Analyze

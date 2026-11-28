@@ -137,10 +137,10 @@ Gemma 4 26B A4B (`gemma-4-26B-A4B-it-GGUF-UD-IQ4_XS` on a GPU with 16 GB) gave s
 This provider starts the installed `claude` command once for each model call:
 
 ```sh
-claude -p --model claude-haiku-5-5 --effort <low|medium> --output-format json --json-schema <schema> --tools "" --no-session-persistence --system-prompt <instructions>
+claude -p --model <model> --effort <low|medium|high|xhigh> --output-format json --json-schema <schema> --tools "" --no-session-persistence --system-prompt <instructions>
 ```
 
-The posting text goes to standard input. The command gets no tools. The model is always Haiku 5.5. You select the effort level, low or medium.
+The posting text goes to standard input. The command gets no tools. Under Settings you select the model (Haiku 5.5, Sonnet 5.5, Opus 5.5 or Fable 5.2) and the effort (low, medium, high or extra high). The default is Haiku 5.5 at low effort. A larger model or a higher effort costs more of your Claude usage and takes longer.
 
 Host setup:
 
@@ -154,19 +154,21 @@ With this provider, posting text and your profile data leave your machine and go
 
 ### CV digest, cover letters, and expanded analysis
 
-These three tasks always use Fable 5.2 at medium effort through the `claude` command:
+The CV digest and cover letters always use Fable 5.2 at medium effort through the `claude` command:
 
 ```sh
 claude -p --model claude-fable-5-2 --effort medium --output-format json --json-schema <schema> --tools "" --no-session-persistence --system-prompt <instructions>
 ```
 
-The provider setting does not change this. Your CV text goes to Anthropic for these tasks, also when you selected the local endpoint for matching. They do not wait for posting scores.
+The provider setting does not change this. The expanded analysis also runs through the `claude` command, with its own model and effort under Settings, "Expanded analysis". Its default is Fable 5.2 at medium effort. Your CV text goes to Anthropic for these three tasks, also when you selected the local endpoint for matching. They do not wait for posting scores.
 
 Open a posting and select "Generate cover letter". The letter uses the language of the posting. You can add an instruction for one letter, for example a word limit. The system stores one letter for each posting. The model gets a rule to use only facts from your CV, but check every claim before you send the letter. The PDF uses a standard font that covers Western European text.
 
-Open a posting and select "Run expanded analysis", or select cards in the list and select "Analyze". Fable 5.2 compares the full posting with your CV and preferences. It gives a verdict of "Apply", "Consider", or "Skip", strengths with evidence from your CV, gaps with a severity, questions to ask the employer, and points to emphasize. The analysis does not change the score. One request takes at most 20 postings, and each posting is one model call of about 20 seconds. The system stores one analysis for each posting, and the card shows the verdict.
+Open a posting and select "Run expanded analysis", or select cards in the list and select "Analyze". The analysis model compares the full posting with your CV and preferences. It gives a verdict of "Apply", "Consider", or "Skip", strengths with evidence from your CV, gaps with a severity, questions to ask the employer, and points to emphasize. The analysis does not change the score. One request takes at most 20 postings, and each posting is one model call, about 20 seconds with Fable 5.2 at medium effort. The system stores one analysis for each posting, and the card shows the verdict.
 
-`docs/matching-eval.md` shows results and times for 20 real postings at both effort levels.
+The analysis can also start on its own. Under Settings, "Expanded analysis", turn on "Analyze new postings that score high". It is off by default, and the threshold is 75. A posting gets an analysis when its first score reaches the threshold, unless it already has one or is dismissed; postings scored before you turn the option on get none, and a rescore starts none. At most 20 start in any 24 hours, and the section shows how many did. Analyses you start by hand go first. When the `claude` command is missing or not logged in, or the Claude service refuses the call as unavailable or rate limited, an automatic analysis is removed and does not count toward the 20. A call that runs past its time limit is stopped and not tried again.
+
+`docs/matching-eval.md` shows results and times for 20 real postings at low and medium effort.
 
 ## Notifications
 

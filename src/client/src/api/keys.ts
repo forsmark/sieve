@@ -18,6 +18,7 @@ export const qk = {
   schedule: ['schedule'] as const,
   runs: ['runs'] as const,
   llm: ['llm'] as const,
+  analysisSettings: ['analysis-settings'] as const,
   notifications: ['notifications'] as const,
   activity: ['activity'] as const,
   logsAll: ['logs'] as const,

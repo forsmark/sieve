@@ -1,10 +1,33 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ClearPreviewDto, HealthDto, LlmSettingsDto, NotificationSettingsDto, ScheduleDto, SourceDto } from '../../../../shared/api';
-import { api, type LlmSaveInput, type SearchSettings } from '../../api/endpoints';
+import type {
+  AnalysisSettingsDto,
+  ClaudeOptionDto,
+  ClearPreviewDto,
+  HealthDto,
+  LlmSettingsDto,
+  NotificationSettingsDto,
+  ScheduleDto,
+  SourceDto,
+} from '../../../../shared/api';
+import { api, type AnalysisSettingsInput, type LlmSaveInput, type SearchSettings } from '../../api/endpoints';
 import { qk } from '../../api/keys';
 import { errorText } from '../../api/client';
-import { Badge, Button, ConfirmButton, ErrorState, Field, LoadingState, PageHeader, Section, Segmented, Switch, TextInput, Icon } from '../../components/ui';
+import {
+  Badge,
+  Button,
+  ConfirmButton,
+  ErrorState,
+  Field,
+  LoadingState,
+  PageHeader,
+  Section,
+  Segmented,
+  Select,
+  Switch,
+  TextInput,
+  Icon,
+} from '../../components/ui';
 import { bytes, dateTime, relativeTime } from '../../lib/format';
 import { showToast, toastError } from '../../lib/toast';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
@@ -26,6 +49,7 @@ export function SettingsPage() {
             ['sources', 'Sources'],
             ['schedule', 'Schedule'],
             ['model', 'Language model'],
+            ['analysis', 'Expanded analysis'],
             ['notifications', 'Notifications'],
             ['backups', 'Backups'],
             ['postings', 'Postings'],
@@ -44,6 +68,7 @@ export function SettingsPage() {
         <SourcesSection />
         <ScheduleSection />
         <LlmSection />
+        <AnalysisSection />
         <NotificationsSection />
         <BackupsSection />
         <PostingsSection />
@@ -306,18 +331,18 @@ function LlmForm({
   setHealth: (h: HealthDto | null) => void;
 }) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<LlmSaveInput>({
+  const saved: LlmSaveInput = {
     provider: initial.provider,
     baseUrl: initial.baseUrl,
     model: initial.model,
     apiKey: initial.apiKey,
+    claudeModel: initial.claudeModel,
     claudeEffort: initial.claudeEffort,
-  });
+  };
+  const [draft, setDraft] = useState<LlmSaveInput>(saved);
   const [notSaved, setNotSaved] = useState(false);
   const set = <K extends keyof LlmSaveInput>(k: K, v: LlmSaveInput[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const dirty =
-    JSON.stringify(draft) !==
-    JSON.stringify({ provider: initial.provider, baseUrl: initial.baseUrl, model: initial.model, apiKey: initial.apiKey, claudeEffort: initial.claudeEffort });
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 
   const save = useMutation({
     mutationFn: () => api.saveLlm(draft),
@@ -346,7 +371,8 @@ function LlmForm({
     <div className="flex flex-col gap-4">
       <div role="note" className="border border-line p-3 text-[13px]">
         <p className="font-medium">
-          CV digest and cover letters always use {initial.writingModel} at {initial.writingEffort} effort.
+          The CV digest and cover letters always use {labelOf(initial.claudeModels, initial.writingModel)} at{' '}
+          {labelOf(initial.claudeEfforts, initial.writingEffort).toLowerCase()} effort.
         </p>
         <p className="mt-1">
           They run through the <code className="font-mono">claude</code> command, whatever provider you select below. Your CV text is sent to Anthropic for
@@ -387,18 +413,15 @@ function LlmForm({
               <code className="font-mono">claude</code> command and its login must exist on the machine that runs the server.
             </p>
           </div>
-          <Segmented
-            label="Effort"
-            value={draft.claudeEffort}
-            onChange={(v) => set('claudeEffort', v)}
-            options={[
-              { value: 'low', label: 'Low: faster' },
-              { value: 'medium', label: 'Medium: more careful' },
-            ]}
+          <ClaudeChoice
+            models={initial.claudeModels}
+            efforts={initial.claudeEfforts}
+            model={draft.claudeModel}
+            effort={draft.claudeEffort}
+            onModel={(v) => set('claudeModel', v)}
+            onEffort={(v) => set('claudeEffort', v)}
+            effortHint="A higher effort scores more carefully, and each posting takes longer."
           />
-          <p className="text-[13px] text-muted">
-            Model: <span className="font-mono">{initial.claudeModel}</span>
-          </p>
         </div>
       )}
 
@@ -423,6 +446,159 @@ function LlmForm({
         </Button>
       </div>
       {dirty && <p className="text-xs text-muted">Save and test checks the settings above before it stores them.</p>}
+    </div>
+  );
+}
+
+/** The label of an id from a list of the server, or the id when the list lacks it. */
+function labelOf(options: ClaudeOptionDto[], id: string): string {
+  return options.find((o) => o.id === id)?.label ?? id;
+}
+
+/** The two selects for a Claude model and effort. The lists come from the server. */
+function ClaudeChoice({
+  models,
+  efforts,
+  model,
+  effort,
+  onModel,
+  onEffort,
+  effortHint,
+}: {
+  models: ClaudeOptionDto[];
+  efforts: ClaudeOptionDto[];
+  model: string;
+  effort: string;
+  onModel: (v: string) => void;
+  onEffort: (v: string) => void;
+  effortHint?: string;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field label="Model">
+        {(id) => (
+          <Select id={id} value={model} onChange={(e) => onModel(e.target.value)}>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <Field label="Effort" hint={effortHint}>
+        {(id) => (
+          <Select id={id} value={effort} onChange={(e) => onEffort(e.target.value)}>
+            {efforts.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+    </div>
+  );
+}
+
+// ---- Expanded analysis
+
+function AnalysisSection() {
+  const q = useQuery({ queryKey: qk.analysisSettings, queryFn: api.analysisSettings });
+  return (
+    <Section
+      id="analysis"
+      title="Expanded analysis"
+      description="The model that writes the expanded analysis of a posting. It always runs through the claude command, whatever provider matching uses."
+    >
+      {q.isPending && <LoadingState />}
+      {q.isError && <ErrorState error={q.error} onRetry={() => void q.refetch()} />}
+      {/* The form is keyed on the saved settings only. A new count from the server keeps the edits that are not saved yet. */}
+      {q.data && <AnalysisForm key={JSON.stringify(savedAnalysis(q.data))} initial={q.data} count={<AnalysisCount data={q.data} />} />}
+    </Section>
+  );
+}
+
+function savedAnalysis(d: AnalysisSettingsDto): AnalysisSettingsInput {
+  return { model: d.model, effort: d.effort, autoEnabled: d.autoEnabled, autoThreshold: d.autoThreshold };
+}
+
+/** Automatic analyses of the last 24 hours, queued or done, against the limit. */
+function AnalysisCount({ data }: { data: AnalysisSettingsDto }) {
+  const used = data.autoQueuedLastDay;
+  return (
+    <p className="text-[13px]">
+      Automatic analyses in the last 24 hours: <span className="tabular">{used}</span> of {data.autoLimit}.
+      {used >= data.autoLimit && ' New postings get none until the oldest is 24 hours old. You can still start an analysis by hand.'}
+    </p>
+  );
+}
+
+function AnalysisForm({ initial, count }: { initial: AnalysisSettingsDto; count: ReactNode }) {
+  const qc = useQueryClient();
+  const saved = savedAnalysis(initial);
+  const [draft, setDraft] = useState(saved);
+  const [threshold, setThreshold] = useState(String(initial.autoThreshold));
+  const set = <K extends keyof AnalysisSettingsInput>(k: K, v: AnalysisSettingsInput[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const save = useMutation({
+    mutationFn: (s: AnalysisSettingsInput) => api.saveAnalysisSettings(s),
+    onSuccess: (s) => {
+      qc.setQueryData(qk.analysisSettings, s);
+      showToast({ message: 'Analysis settings saved.', tone: 'info' }, 2500);
+    },
+    onError: (e) => toastError(errorText(e)),
+  });
+  const t = Number(threshold);
+  const valid = threshold.trim() !== '' && Number.isFinite(t) && t >= 0 && t <= 100;
+  const next = { ...draft, autoThreshold: valid ? t : initial.autoThreshold };
+  const dirty = JSON.stringify(next) !== JSON.stringify(saved);
+  const checkboxId = 'auto-analysis';
+
+  return (
+    <div className="flex flex-col gap-4">
+      <ClaudeChoice
+        models={initial.claudeModels}
+        efforts={initial.claudeEfforts}
+        model={draft.model}
+        effort={draft.effort}
+        onModel={(v) => set('model', v)}
+        onEffort={(v) => set('effort', v)}
+        effortHint="Higher levels take longer and cost more."
+      />
+      <div role="note" className="border border-dashed border-fg p-3 text-[13px]">
+        Each analysis sends your CV text and the posting text to Anthropic and counts against your Claude usage.
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={checkboxId} className="flex items-center gap-2 text-sm font-medium touch:min-h-11">
+          <input id={checkboxId} type="checkbox" className="size-4" checked={draft.autoEnabled} onChange={(e) => set('autoEnabled', e.target.checked)} />
+          Analyze new postings that score high
+        </label>
+        <p className="text-xs text-muted">
+          A posting is analyzed when its first score reaches the threshold. Postings scored earlier and later rescores are left alone.
+        </p>
+      </div>
+      {draft.autoEnabled && (
+        <Field label="Score threshold" hint="From 0 to 100." className="w-40">
+          {(id) => (
+            <TextInput
+              id={id}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={100}
+              value={threshold}
+              onChange={(e) => setThreshold(e.target.value)}
+              aria-invalid={!valid || undefined}
+            />
+          )}
+        </Field>
+      )}
+      {count}
+      <div>
+        <Button variant="primary" disabled={!dirty || (draft.autoEnabled && !valid)} busy={save.isPending} onClick={() => save.mutate(next)}>
+          Save analysis settings
+        </Button>
+      </div>
     </div>
   );
 }

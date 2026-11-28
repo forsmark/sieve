@@ -114,3 +114,13 @@ The system SHALL queue at most 20 automatic analyses in any 24 hours. A posting 
 #### Scenario: Settings show the count
 - **WHEN** the system queued 12 automatic analyses in the last 24 hours and the user views the automatic analysis setting
 - **THEN** the screen states that 12 of 20 were queued in the last 24 hours
+
+#### Scenario: Claude Code is not available
+- **WHEN** an automatic analysis fails because the claude command is missing or not logged in, or the Claude service refuses the call as unavailable or rate limited
+- **THEN** the posting shows no analysis
+- **AND** that analysis does not count toward the limit
+
+#### Scenario: Automatic analysis times out
+- **WHEN** an automatic analysis runs longer than its time limit and is stopped
+- **THEN** the posting shows the failed analysis with the cause
+- **AND** that analysis counts toward the limit
