@@ -19,7 +19,13 @@
 
 ## 4. Ship
 
-- [ ] 4.1 After the owner approves the diff, merge to `main`, push, and run `portal app deploy sieve`. Verify that the deploy reports healthy.
+- [x] 4.1 After the owner approves the diff, merge to `main`, push, and run `portal app deploy sieve`. Verify that the deploy reports healthy.
+  96f79a7 deployed healthy on 2026-11-28, under the owner's standing approval to merge and deploy. Known and left as they are, after four verifier passes and four code reviews:
+  - A scroll of the job list by scrollbar drag, or by PageDown while focus is on the page body, does not end an undo's wait, so the list can scroll back when the list loads again.
+  - When both of two quick moves of a Board card fail, the card shows in the middle column for one round trip before the list read puts it back. `main` did the same before this change.
+  - After two quick keyboard moves on a phone, the bottom 8px of the card can end under the scroller's bottom edge (2 of 17 runs).
+  - A drop of a card whose own control has focus leaves focus on the page, and so does Dismiss in the detail view at 1440px.
+  - A stale `writeApplication` on two quick moves can make a card bounce between columns, and a triage's cancelQueries stops the refetch an undo started. Both are older than this change.
 
 ## Workflow follow-up
 
