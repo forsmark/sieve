@@ -38,6 +38,12 @@
       "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › states that the source gave no description and offers nothing to expand"
     }
   },
+  "Description keeps its place": {
+    "Expanding keeps the place": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › detail mosaic › takes each tile that CSS order moves from before the description to after it out of scroll anchoring, so the description opens below its heading",
+      "checked": "jsdom has no layout, so this test checks the cause: the tiles that CSS order moves below the description are out of scroll anchoring. The e2e checks \"description (1440x900)\" and \"description (390x844 touch screen)\" in e2e/scenario-description.mjs open and close the description in Chrome and check the place of the heading and the first line."
+    }
+  },
   "Shareable view state": {
     "User reloads the page": {
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › shows the same filters and the same posting after a reload of the address"

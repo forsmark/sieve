@@ -104,6 +104,21 @@ describe('detail mosaic', () => {
     expect(assessment.className).not.toMatch(/notch-down/);
   });
 
+  it('takes each tile that CSS order moves from before the description to after it out of scroll anchoring, so the description opens below its heading', async () => {
+    // jsdom has no layout. e2e/scenario-description.mjs checks the heading's place in Chrome.
+    open(match());
+    const description = await tile(/^Description/);
+    await tile('Cover letter');
+    const tiles = [...description.parentElement!.querySelectorAll(':scope > section')];
+    const moved = tiles.filter((t) => t.classList.contains('@max-3xl:order-1') && description.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_PRECEDING);
+    expect(moved.map((t) => t.querySelector('h3')?.textContent)).toEqual(['Cover letter', 'Expanded analysis']);
+    // The browser anchors on the first visible element in page order. A moved tile under the description would stay still
+    // while the description grows, and the view would jump to the end of the text.
+    for (const t of moved) expect(t).toHaveClass('@max-3xl:[overflow-anchor:none]');
+    // The other tiles keep anchoring, so a tile that grows above what the user reads does not push it away.
+    for (const t of tiles.filter((t) => !moved.includes(t))) expect(t.className).not.toMatch(/overflow-anchor/);
+  });
+
   it('gives the tag buttons of the facts a 44px size on a touch screen', async () => {
     // Real size, not an invisible hit area: the tags stand 6px apart, so wider hit areas would overlap.
     open(match(), { tags: ['TypeScript', 'Go'] });

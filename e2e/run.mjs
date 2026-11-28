@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { assert, assertEqual, createApi, createReporter, launchBrowser, sleep, until } from './driver.mjs';
 import { startStubLlm } from './stub-llm.mjs';
 import { runFirstStart } from './scenario-first-start.mjs';
+import { runDescription } from './scenario-description.mjs';
 import { runKeyboardTriage } from './scenario-keyboard-triage.mjs';
 import { runSwipe } from './scenario-swipe.mjs';
 
@@ -185,6 +186,7 @@ async function main() {
   const ctx = { page, api, t, base, claudeLog };
   await runFirstStart(ctx);
   await runKeyboardTriage(ctx);
+  await runDescription(ctx);
   await runSwipe(ctx);
 
   t.section('After the scenarios');

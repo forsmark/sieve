@@ -1,4 +1,4 @@
-// Scenario 3: swipe triage on a phone (OpenSpec change swipe-triage, task 3.2).
+// Scenario 4: swipe triage on a phone (OpenSpec change swipe-triage, task 3.2).
 // Chrome emulates an iPhone-sized touch screen, and every swipe is a real touch sequence
 // from Input.dispatchTouchEvent, so the browser's own touch-action and scrolling take part.
 import { assert, assertEqual, sleep, until } from './driver.mjs';
@@ -17,7 +17,7 @@ const LIST_SCROLL = `(() => {
 })()`;
 
 export async function runSwipe({ page, api, t, base }) {
-  t.section('Scenario 3: swipe triage on a phone');
+  t.section('Scenario 4: swipe triage on a phone');
 
   const statusOf = async (id) => (await api.get(`/api/postings/${id}`)).triageStatus;
   const apiStatus = (id, expected) =>

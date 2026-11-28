@@ -323,12 +323,25 @@ function Detail({
           </Tile>
         )}
 
-        {/* Below 768px of mosaic width the facts and the description come first, by CSS order, so the tab order on wide screens stays. */}
-        <Tile color="pink" className={cx('col-span-6 @max-3xl:order-1', m?.assessment && '@3xl:col-span-3')} order={5} title="Cover letter">
+        {/* Below 768px of mosaic width the facts and the description come first, by CSS order, so the tab order on wide screens stays.
+            A tile that CSS order moves also takes no part in scroll anchoring at that width. The browser anchors on the first
+            visible element in page order, so a moved tile below the description would stay still while the description
+            opens, and the view would jump to the end of the text. */}
+        <Tile
+          color="pink"
+          className={cx('col-span-6 @max-3xl:order-1 @max-3xl:[overflow-anchor:none]', m?.assessment && '@3xl:col-span-3')}
+          order={5}
+          title="Cover letter"
+        >
           <CoverLetter key={d.id} postingId={d.id} letter={d.coverLetter} />
         </Tile>
 
-        <Tile color="ground" className="col-span-6 border border-line-strong @max-3xl:order-1" order={6} title="Expanded analysis">
+        <Tile
+          color="ground"
+          className="col-span-6 border border-line-strong @max-3xl:order-1 @max-3xl:[overflow-anchor:none]"
+          order={6}
+          title="Expanded analysis"
+        >
           <MatchAnalysis postingId={d.id} analysis={d.matchAnalysis} currentScore={d.match?.totalScore ?? null} />
         </Tile>
 
