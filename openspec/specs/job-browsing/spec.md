@@ -350,3 +350,11 @@ The system SHALL let the user delete the stored postings from the settings scree
 #### Scenario: Deleted posting comes back
 - **WHEN** a fetch run after a clear returns a posting that the clear deleted
 - **THEN** the system stores it as a new, unread posting and scores it again, as for any posting it has not stored before
+
+### Requirement: Description keeps its place
+When the user expands or collapses the description in the detail view, the system SHALL leave the heading of the description where it was in the detail view.
+
+#### Scenario: Expanding keeps the place
+- **WHEN** the user has scrolled the detail view down and activates the heading of a collapsed description
+- **THEN** the heading stays where it was, and the first line of the description shows below it
+- **AND** activating the heading again leaves the heading where it was

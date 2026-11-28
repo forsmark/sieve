@@ -15,4 +15,5 @@
 
 ## 3. Ship
 
-- [ ] 3.1 After the owner approves the diff, merge to `main`, push, and run `portal app deploy sieve`. Verify that the deploy reports healthy.
+- [x] 3.1 After the owner approves the diff, merge to `main`, push, and run `portal app deploy sieve`. Verify that the deploy reports healthy.
+  f43dbe6 deployed healthy on 2026-11-28, under the owner's standing approval to merge and deploy. The shipped stylesheet holds `overflow-anchor:none`.
