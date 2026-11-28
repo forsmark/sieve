@@ -143,6 +143,165 @@ describe('jobs view', () => {
     expect(await screen.findByText('Job 1')).toBeInTheDocument();
   });
 
+  it('moves focus to the card under the cursor when d removes the focused selected card, and keeps cursor and focus there after undo', async () => {
+    let items = [makeItem('1', 90), makeItem('2', 70), makeItem('3', 60)];
+    mockApi({
+      ...baseRoutes(() => items),
+      'POST /api/postings/bulk': (c) => {
+        const ids = (c.body as { ids: string[] }).ids;
+        items = items.filter((i) => !ids.includes(i.id));
+        return { previous: ids.map((id) => ({ id, triageStatus: 'new' })) };
+      },
+      'POST /api/postings/restore': () => {
+        items = [makeItem('1', 90), makeItem('2', 70), makeItem('3', 60)];
+        return { ok: true };
+      },
+    });
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 1');
+    const button = (id: string) => document.getElementById(`row-${id}`);
+
+    await user.keyboard('j');
+    await waitFor(() => expect(document.activeElement).toBe(button('2')));
+
+    // The key acts on the selection and clears it, so the page renders before the card leaves the list.
+    await user.keyboard('x');
+    await user.keyboard('d');
+    await waitFor(() => expect(screen.queryByText('Job 2')).not.toBeInTheDocument());
+    // The card under the cursor takes focus, so focus stays in the list.
+    expect(rowOf('Job 3')).toHaveAttribute('aria-current', 'true');
+    await waitFor(() => expect(document.activeElement).toBe(button('3')));
+
+    await screen.findByText(/Dismissed “Job 2”/);
+    await user.keyboard('u');
+    expect(await screen.findByText('Job 2')).toBeInTheDocument();
+    // The card returns before the cursor's posting, and the cursor stays on its posting.
+    expect(rowOf('Job 3')).toHaveAttribute('aria-current', 'true');
+    expect(document.activeElement).toBe(button('3'));
+  });
+
+  it.each([
+    { wait: 0, focus: 'the new card', expected: () => document.getElementById('row-2') },
+    { wait: 1500, focus: 'the page', expected: () => document.body },
+  ])('focuses $focus when postings arrive $wait ms after d emptied the list', async ({ wait, expected }) => {
+    let items = [makeItem('1', 90)];
+    mockApi({
+      ...baseRoutes(() => items),
+      'POST /api/postings/bulk': () => {
+        // A new posting arrives meanwhile.
+        items = [makeItem('2', 70)];
+        return { previous: [{ id: '1', triageStatus: 'new' }] };
+      },
+      // The dismissed posting stays dismissed, so only the new posting comes in.
+      'POST /api/postings/restore': () => ({ ok: true }),
+    });
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 1');
+    act(() => document.getElementById('row-1')!.focus());
+
+    // The card leaves and the list is empty, so the card focus waits, with focus on the page.
+    await user.keyboard('d');
+    await waitFor(() => expect(screen.queryByText('Job 1')).not.toBeInTheDocument());
+    await screen.findByText(/Dismissed “Job 1”/);
+    expect(document.activeElement).toBe(document.body);
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + wait);
+    try {
+      // The undo reloads the list, which now holds the new posting.
+      await user.keyboard('u');
+      expect(await screen.findByText('Job 2')).toBeInTheDocument();
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      expect(document.activeElement).toBe(expected());
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('leaves focus in the search field when postings arrive after d emptied the list', async () => {
+    let items = [makeItem('1', 90)];
+    mockApi({
+      ...baseRoutes(() => items),
+      'POST /api/postings/bulk': () => {
+        // A new posting arrives meanwhile.
+        items = [makeItem('2', 70)];
+        return { previous: [{ id: '1', triageStatus: 'new' }] };
+      },
+    });
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 1');
+    act(() => document.getElementById('row-1')!.focus());
+
+    // The card leaves and the list is empty, so no card can take focus.
+    await user.keyboard('d');
+    await waitFor(() => expect(screen.queryByText('Job 1')).not.toBeInTheDocument());
+    await screen.findByText(/Dismissed “Job 1”/);
+
+    await user.keyboard('/');
+    const searchField = document.getElementById('job-search')!;
+    expect(document.activeElement).toBe(searchField);
+    await user.keyboard('engineer');
+    // The search loads the new posting. Focus stays where the user types.
+    expect(await screen.findByText('Job 2')).toBeInTheDocument();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(document.activeElement).toBe(searchField);
+  });
+
+  it('leaves focus in the search field when postings arrive soon after the detail of an unlisted posting closed', async () => {
+    let items: PostingListItem[] = [];
+    const unlisted = makeItem('9', 50, { triageStatus: 'dismissed' });
+    mockApi({
+      ...baseRoutes(() => items),
+      'GET /api/postings/9': () => detailOf(unlisted),
+      'PATCH /api/postings/9': () => ({ previous: [] }),
+    });
+    const user = userEvent.setup();
+    renderApp('/jobs?id=9');
+    await screen.findByRole('heading', { name: 'Job 9' });
+
+    // The detail closes. Its posting is not in the list, and the list is empty, so no card takes focus.
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Job 9' })).not.toBeInTheDocument());
+
+    items = [makeItem('2', 70)];
+    await user.keyboard('/');
+    const searchField = document.getElementById('job-search')!;
+    expect(document.activeElement).toBe(searchField);
+    await user.keyboard('engineer');
+    expect(await screen.findByText('Job 2')).toBeInTheDocument();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(document.activeElement).toBe(searchField);
+  });
+
+  it('moves focus to the card again when d on the only card fails and the card returns', async () => {
+    let fail = () => {};
+    const failed = new Promise<void>((r) => (fail = r));
+    mockApi({
+      ...baseRoutes(() => [makeItem('1', 90)]),
+      'POST /api/postings/bulk': async () => {
+        await failed;
+        return new Response(JSON.stringify({ error: 'Database is locked.' }), { status: 500 });
+      },
+    });
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 1');
+    act(() => document.getElementById('row-1')!.focus());
+
+    // The card leaves at once, and focus falls back to the page.
+    await user.keyboard('d');
+    await waitFor(() => expect(screen.queryByText('Job 1')).not.toBeInTheDocument());
+    expect(document.activeElement).toBe(document.body);
+    // The failure puts the card back.
+    act(() => fail());
+    expect(await screen.findByText(/Database is locked/)).toBeInTheDocument();
+    expect(await screen.findByText('Job 1')).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(document.getElementById('row-1')));
+  });
+
   it('undoes the last action with the u key', async () => {
     let items = [makeItem('1', 90), makeItem('2', 70)];
     const api = mockApi({

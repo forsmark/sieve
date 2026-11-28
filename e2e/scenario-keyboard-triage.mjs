@@ -11,7 +11,7 @@ const HELP_KEYS = ['j', 'k', 'Arrow keys', 'Enter', 's', 'd', 'r', 'a', 'o', 'u'
 const CARD_IDS = `[...document.querySelectorAll('[role=list] [data-row-button]')]
   .sort((a, b) => Number(a.dataset.rowButton) - Number(b.dataset.rowButton)).map((b) => b.id.slice(4))`;
 const CURSOR_INDEX = 'Number(document.querySelector(\'[role=listitem][aria-current="true"]\')?.dataset.index ?? -1)';
-const FOCUSED_ROW = 'document.activeElement?.dataset?.rowButton === undefined ? null : Number(document.activeElement.dataset.rowButton)';
+const FOCUSED_ROW = '(document.activeElement?.dataset?.rowButton === undefined ? null : Number(document.activeElement.dataset.rowButton))';
 const DETAIL = 'document.querySelector(\'aside[aria-label="Posting details"]\')';
 const DETAIL_TITLE = `${DETAIL}?.querySelector('h2')?.textContent.trim()`;
 const URL_ID = 'new URLSearchParams(location.search).get("id")';
@@ -168,7 +168,12 @@ export async function runKeyboardTriage({ page, api, t, base }) {
     await cardCount(12);
     assertEqual(await page.evaluate(CARD_IDS), ids, 'order of the cards after undo');
     assertEqual(await listIds(), ids, 'GET /api/postings after undo');
-    await page.waitFor(`${CURSOR_INDEX} === 1`, { message: 'the cursor on card 1' });
+    // The card returns before the posting under the cursor, and the cursor stays on that posting (DESIGN.md: "The keyboard
+    // cursor stays on its posting"). No spec moves the cursor in the list back to the posting of the undone action.
+    await cursorAt(2);
+    // The checks below start on card 1.
+    await page.press('k');
+    await cursorAt(1);
   });
 
   await t.check('s then r: r restores a saved posting to "new"', async () => {
@@ -243,6 +248,11 @@ export async function runKeyboardTriage({ page, api, t, base }) {
     await until(async () => (await api.get('/api/applications')).length === 0, { message: 'GET /api/applications to return no application' });
     await cardCount(12);
     assertEqual(await page.evaluate(CARD_IDS), ids, 'order of the cards after undo');
+    // As after the undo of the dismissal, the cursor stays on its posting, now card 3.
+    await cursorAt(3);
+    // The check below starts on card 2.
+    await page.press('k');
+    await cursorAt(2);
   });
 
   // ---- Triage with the detail open

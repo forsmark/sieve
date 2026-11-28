@@ -26,6 +26,8 @@ import { UndoControl } from './UndoControl';
 import { useRemoveApplication } from '../board/stages';
 
 export const PAGE_SIZE = 50;
+/** How long a card waits to take focus, after a cursor move or a triage that removes cards. */
+const FOCUS_WAIT_MS = 1000;
 
 function isTypingTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
@@ -79,7 +81,13 @@ export function JobsPage() {
   const parentRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const focusRowSoon = useRef(false);
+  /**
+   * Set when the cursor row takes focus at a coming render, because the list had focus. After a triage that removes
+   * cards, `leaving` names their postings: the row waits until they have left the list. The request ends at `until`, and
+   * when focus leaves the list. A request `fromDetail` is exempt from the focus check while the detail view is still open,
+   * because focus is then still in the detail view and the list may be inert.
+   */
+  const focusRowSoon = useRef<{ leaving?: readonly string[]; until: number; fromDetail?: boolean } | null>(null);
   /** The posting whose card takes focus once it is in the list, after the detail view closed, and until when to wait for it. */
   const focusCardSoon = useRef<{ id: string; until: number; scrolled: boolean } | undefined>(undefined);
   const phone = useMediaQuery(PHONE);
@@ -208,20 +216,10 @@ export function JobsPage() {
     if (idx < 0) {
       // The posting left the list. The card under the cursor takes focus instead.
       focusCardSoon.current = undefined;
-      focusRowSoon.current = true;
+      focusRowSoon.current = { until: pending.until, fromDetail: true };
     } else if (!pending.scrolled) {
       pending.scrolled = true;
       virtualizer.scrollToIndex(idx, { align: 'auto' });
-    }
-  });
-
-  // Move DOM focus to the cursor row when the list had focus.
-  useEffect(() => {
-    if (!focusRowSoon.current || cursor < 0) return;
-    const el = parentRef.current?.querySelector<HTMLElement>(`[data-row-button="${cursor}"]`);
-    if (el) {
-      el.focus({ preventScroll: true });
-      focusRowSoon.current = false;
     }
   });
 
@@ -229,6 +227,30 @@ export function JobsPage() {
     const a = document.activeElement;
     return !!a && (a === document.body || !!parentRef.current?.contains(a));
   };
+
+  // Move DOM focus to the cursor row when the list had focus.
+  useEffect(() => {
+    const pending = focusRowSoon.current;
+    if (!pending) return;
+    // A late render, or one after the user moved focus elsewhere, for example into the search field, takes no focus.
+    // The page body counts as the list, because a card that leaves takes the focus with it.
+    const detailClosing = pending.fromDetail && !!search.id;
+    if (Date.now() > pending.until || (!detailClosing && !listHasFocus())) {
+      focusRowSoon.current = null;
+      return;
+    }
+    if (cursor < 0) return;
+    // A render can come before the triaged cards leave the list. The focus then waits, so it does not go to a card
+    // on its way out and fall back to the page when that card goes.
+    const leaving = pending.leaving;
+    if (leaving && items.some((i) => leaving.includes(i.id))) return;
+    const el = parentRef.current?.querySelector<HTMLElement>(`[data-row-button="${cursor}"]`);
+    if (el) {
+      el.focus({ preventScroll: true });
+      // In a render before the detail's close commits, the list is still inert and the focus does not take. A later render tries again.
+      if (document.activeElement === el) focusRowSoon.current = null;
+    }
+  });
 
   const openPosting = useCallback(
     (id: string | undefined, replace = false) => {
@@ -240,7 +262,7 @@ export function JobsPage() {
   const moveCursor = (next: number) => {
     if (items.length === 0) return;
     const i = Math.min(Math.max(0, next), items.length - 1);
-    if (listHasFocus()) focusRowSoon.current = true;
+    if (listHasFocus()) focusRowSoon.current = { until: Date.now() + FOCUS_WAIT_MS };
     setCursor(i);
     virtualizer.scrollToIndex(i, { align: 'auto' });
     if (search.id && items[i]) {
@@ -293,13 +315,19 @@ export function JobsPage() {
         openPosting(after?.id, true);
         moved = { from: search.id, to: after?.id };
       }
-      if (listHasFocus()) focusRowSoon.current = true;
+      const focusRow = listHasFocus() ? { leaving: leaves ? ids : undefined, until: Date.now() + FOCUS_WAIT_MS } : null;
+      if (focusRow) focusRowSoon.current = focusRow;
       triage.mutate(
         { ids, action, label, returnTo },
         {
           // A failed triage shows the posting it moved on from again, so the view is as it was before the action.
           // Not when the user has gone on to another posting meanwhile.
           onError: () => {
+            // The rollback puts the cards back. When the focused card had already left, focus is on the page, and the card
+            // under the cursor takes it again. A newer request of another action stays.
+            if (focusRow && (focusRowSoon.current === focusRow || focusRowSoon.current === null)) {
+              focusRowSoon.current = document.activeElement === document.body ? { until: Date.now() + FOCUS_WAIT_MS } : null;
+            }
             if (!moved || !mounted.current || openId.current !== moved.to) return;
             setAutoOpenedId(undefined);
             openPosting(moved.from, true);
