@@ -450,6 +450,325 @@ describe('application board', () => {
     expect(patches()).toEqual([{ stage: 'offer' }, { stage: 'interview' }, { stage: 'applied' }]);
   });
 
+  it('keeps the focus on the card through a sequence of keyboard moves', async () => {
+    const { patches } = stageServer();
+    const user = userEvent.setup();
+    renderApp('/board');
+    await screen.findByText('Role 1');
+    const card = (stage: string) => within(column(stage)).getByRole('button', { name: /Role 1/ });
+    card('Applied').focus();
+
+    // The card moves to a column of its own, so the focus has to follow it there, and not stay on the card that fades out.
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(card('Interview')).toHaveFocus());
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(card('Offer')).toHaveFocus());
+    await user.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+    await waitFor(() => expect(card('Interview')).toHaveFocus());
+    expect(patches()).toEqual([{ stage: 'interview' }, { stage: 'offer' }, { stage: 'interview' }]);
+    // The toasts of the moves are there, and the focus did not go into one. The first and the last move both went to Interview.
+    expect(await screen.findAllByText('Moved to Interview.')).toHaveLength(2);
+    expect(screen.getByText('Moved to Offer.')).toBeInTheDocument();
+    expect(card('Interview')).toHaveFocus();
+
+    // The undo of the last keyboard move still moves the card back.
+    const undos = screen.getAllByRole('button', { name: 'Undo' });
+    await user.click(undos[undos.length - 1]!);
+    await waitFor(() => expect(card('Offer')).toBeInTheDocument());
+    expect(patches()).toEqual([{ stage: 'interview' }, { stage: 'offer' }, { stage: 'interview' }, { stage: 'offer' }]);
+  });
+
+  it('keeps the focus on the card when a keyboard move fails and the card returns to its column', async () => {
+    // The server answers once the card shows in its new column, as a real one does after a round trip.
+    let answer!: () => void;
+    const answered = new Promise<void>((r) => (answer = r));
+    mockApi({
+      ...base,
+      'GET /api/applications': () => [app('1', 'applied')],
+      'PATCH /api/applications/1': async () => {
+        await answered;
+        return new Response(JSON.stringify({ error: 'Disk full.' }), { status: 500 });
+      },
+    });
+    const user = userEvent.setup();
+    renderApp('/board');
+    await screen.findByText('Role 1');
+    const card = (stage: string) => within(column(stage)).getByRole('button', { name: /Role 1/ });
+    card('Applied').focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(card('Interview')).toHaveFocus());
+    answer();
+    expect(await screen.findByText(/Disk full/)).toBeInTheDocument();
+    await waitFor(() => expect(card('Applied')).toHaveFocus());
+    // A card that faded out of another column takes no focus with it.
+    await waitFor(() => expect(within(column('Interview')).queryByText('Role 1')).not.toBeInTheDocument(), { timeout: 3000 });
+    expect(card('Applied')).toHaveFocus();
+    expect(screen.queryByText(/^Moved to/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the focus on the card when the first of two quick keyboard moves fails after the second has landed', async () => {
+    // The first move waits for its answer. The second goes through at once.
+    let answer!: () => void;
+    const answered = new Promise<void>((r) => (answer = r));
+    let first = true;
+    mockApi({
+      ...base,
+      'GET /api/applications': () => [app('1', 'applied')],
+      'PATCH /api/applications/1': async (c) => {
+        if (first) {
+          first = false;
+          await answered;
+          return new Response(JSON.stringify({ error: 'Disk full.' }), { status: 500 });
+        }
+        return app('1', (c.body as { stage: ApplicationDto['stage'] }).stage);
+      },
+    });
+    const user = userEvent.setup();
+    renderApp('/board');
+    await screen.findByText('Role 1');
+    const card = (stage: string) => within(column(stage)).getByRole('button', { name: /Role 1/ });
+    card('Applied').focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(card('Interview')).toHaveFocus());
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await screen.findByText('Moved to Offer.');
+    await waitFor(() => expect(card('Offer')).toHaveFocus());
+
+    // The failure rolls the list back to before the first move, so the card ends up in Applied.
+    answer();
+    expect(await screen.findByText(/Disk full/)).toBeInTheDocument();
+    await waitFor(() => expect(card('Applied')).toHaveFocus());
+    await waitFor(() => expect(within(column('Offer')).queryByText('Role 1')).not.toBeInTheDocument(), { timeout: 3000 });
+    expect(card('Applied')).toHaveFocus();
+  });
+
+  it('shows the stage the server holds when the first of two quick keyboard moves fails, and keeps the focus on the card', async () => {
+    // The server stores what it accepts. The first move waits and fails, the second is stored at once.
+    let stored: ApplicationDto['stage'] = 'applied';
+    let answer!: () => void;
+    const answered = new Promise<void>((r) => (answer = r));
+    let first = true;
+    const api = mockApi({
+      ...base,
+      'GET /api/applications': () => [app('1', stored)],
+      'GET /api/applications/1/events': () => [],
+      'PATCH /api/applications/1': async (c) => {
+        if (first) {
+          first = false;
+          await answered;
+          return new Response(JSON.stringify({ error: 'Disk full.' }), { status: 500 });
+        }
+        stored = (c.body as { stage: ApplicationDto['stage'] }).stage;
+        return app('1', stored);
+      },
+    });
+    const lists = () => api.calls.filter((c) => c.method === 'GET' && c.path === '/api/applications').length;
+    const user = userEvent.setup();
+    renderApp('/board');
+    await screen.findByText('Role 1');
+    const card = (stage: string) => within(column(stage)).getByRole('button', { name: /Role 1/ });
+    card('Applied').focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(card('Interview')).toHaveFocus());
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await screen.findByText('Moved to Offer.');
+    expect(stored).toBe('offer');
+    const before = lists();
+
+    answer();
+    expect(await screen.findByText(/Disk full/)).toBeInTheDocument();
+    // The failure reads the list again, and the card ends up where the server holds it, with the focus.
+    await waitFor(() => expect(lists()).toBeGreaterThan(before));
+    await waitFor(() => expect(card('Offer')).toHaveFocus());
+    // The copies in the other columns fade out, and the focus stays in Offer.
+    await waitFor(
+      () => {
+        expect(within(column('Applied')).queryByText('Role 1')).not.toBeInTheDocument();
+        expect(within(column('Interview')).queryByText('Role 1')).not.toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
+    expect(card('Offer')).toHaveFocus();
+  });
+
+  /**
+   * A server with two applications that keeps their stages. A held PATCH waits for its gate, and a failing one answers 500.
+   * While `holdLists` is on, a GET of the list reads the stages when it arrives and answers when `releaseLists` runs.
+   */
+  function gatedServer() {
+    const stored: Record<string, ApplicationDto['stage']> = { '1': 'applied', '2': 'interview' };
+    const held: Record<string, Array<{ fail: boolean; gate: Promise<void>; release: () => void }>> = { '1': [], '2': [] };
+    let holdLists = false;
+    let releaseLists!: () => void;
+    const listsGate = new Promise<void>((r) => (releaseLists = r));
+    let listsAnswered = 0;
+    const list = () => [app('1', stored['1']!), app('2', stored['2']!)];
+    const patch = (id: '1' | '2') => async (c: { body: unknown }) => {
+      const hold = held[id]!.shift();
+      if (hold) await hold.gate;
+      if (hold?.fail) return new Response(JSON.stringify({ error: 'Disk full.' }), { status: 500 });
+      stored[id] = (c.body as { stage: ApplicationDto['stage'] }).stage;
+      return app(id, stored[id]!);
+    };
+    const api = mockApi({
+      ...base,
+      'GET /api/applications': async () => {
+        const answer = list();
+        if (holdLists) await listsGate;
+        listsAnswered++;
+        return answer;
+      },
+      'PATCH /api/applications/1': patch('1'),
+      'PATCH /api/applications/2': patch('2'),
+    });
+    return {
+      stored,
+      /** Holds the next PATCH of `id`. The returned function lets it through. */
+      hold(id: '1' | '2', fail: boolean) {
+        let release!: () => void;
+        const gate = new Promise<void>((r) => (release = r));
+        held[id]!.push({ fail, gate, release });
+        return release;
+      },
+      holdLists() {
+        holdLists = true;
+      },
+      releaseLists: () => releaseLists(),
+      listsAsked: () => api.calls.filter((c) => c.method === 'GET' && c.path === '/api/applications').length,
+      listsAnswered: () => listsAnswered,
+    };
+  }
+
+  it('keeps the move of another card that is still on its way when a move fails', async () => {
+    const server = gatedServer();
+    renderApp('/board');
+    await screen.findByText('Role 1');
+    const asked = server.listsAsked();
+    const failX = server.hold('1', true);
+    const landY = server.hold('2', false);
+    fireEvent.change(screen.getByLabelText('Stage of Role 1'), { target: { value: 'interview' } });
+    fireEvent.change(screen.getByLabelText('Stage of Role 2'), { target: { value: 'offer' } });
+    await waitFor(() => expect(within(column('Offer')).getByText('Role 2')).toBeInTheDocument());
+
+    // X fails while Y is still on its way. A list read now would still find Y in Interview.
+    server.holdLists();
+    failX();
+    expect(await screen.findByText(/Disk full/)).toBeInTheDocument();
+    await waitFor(() => expect(within(column('Applied')).getByText('Role 1')).toBeInTheDocument());
+    expect(within(column('Offer')).getByText('Role 2')).toBeInTheDocument();
+    landY();
+    await screen.findByText('Moved to Offer.');
+    expect(server.stored).toEqual({ '1': 'applied', '2': 'offer' });
+    server.releaseLists();
+
+    // The board reads the list again once no move is on its way, and shows what the server holds.
+    await waitFor(() => expect(server.listsAsked()).toBeGreaterThan(asked));
+    await waitFor(() => expect(server.listsAnswered()).toBe(server.listsAsked()));
+    await waitFor(
+      () => {
+        expect(within(column('Interview')).queryByText('Role 1')).not.toBeInTheDocument();
+        expect(within(column('Interview')).queryByText('Role 2')).not.toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
+    expect(within(column('Applied')).getByText('Role 1')).toBeInTheDocument();
+    expect(within(column('Offer')).getByText('Role 2')).toBeInTheDocument();
+  });
+
+  it('reads the list again when a later move cancels the read that followed a failed move', async () => {
+    const server = gatedServer();
+    renderApp('/board');
+    await screen.findByText('Role 1');
+    // Two quick moves of card 1. The first waits and fails, the second is stored at once.
+    const failFirst = server.hold('1', true);
+    fireEvent.change(screen.getByLabelText('Stage of Role 1'), { target: { value: 'interview' } });
+    await waitFor(() => expect(within(column('Interview')).getByText('Role 1')).toBeInTheDocument());
+    fireEvent.change(within(column('Interview')).getByLabelText('Stage of Role 1'), { target: { value: 'offer' } });
+    await screen.findByText('Moved to Offer.');
+    expect(server.stored['1']).toBe('offer');
+
+    // The failure rolls card 1 back to Applied, and the list read after it waits.
+    server.holdLists();
+    failFirst();
+    expect(await screen.findByText(/Disk full/)).toBeInTheDocument();
+    // A move of card 2 starts while that read waits, and cancels it.
+    fireEvent.change(screen.getByLabelText('Stage of Role 2'), { target: { value: 'rejected' } });
+    await screen.findByText('Moved to Rejected.');
+    server.releaseLists();
+
+    // The board still ends up where the server holds card 1.
+    await waitFor(() => expect(within(column('Offer')).getByText('Role 1')).toBeInTheDocument());
+    await waitFor(() => expect(within(column('Applied')).queryByText('Role 1')).not.toBeInTheDocument(), { timeout: 3000 });
+    expect(within(column('Offer')).getByText('Role 1')).toBeInTheDocument();
+    expect(within(column('Rejected')).getByText('Role 2')).toBeInTheDocument();
+  });
+
+  it('takes no focus back to the card when a keyboard move fails after the user has left the card', async () => {
+    let answer!: () => void;
+    const answered = new Promise<void>((r) => (answer = r));
+    mockApi({
+      ...base,
+      'GET /api/applications': () => [app('1', 'applied')],
+      'PATCH /api/applications/1': async () => {
+        await answered;
+        return new Response(JSON.stringify({ error: 'Disk full.' }), { status: 500 });
+      },
+    });
+    const user = userEvent.setup();
+    renderApp('/board');
+    await screen.findByText('Role 1');
+    const card = (stage: string) => within(column(stage)).getByRole('button', { name: /Role 1/ });
+    card('Applied').focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(card('Interview')).toHaveFocus());
+
+    // A click on empty page space leaves the focus on the page itself.
+    await user.click(screen.getByRole('heading', { level: 1, name: 'Board' }));
+    expect(document.body).toHaveFocus();
+    answer();
+    expect(await screen.findByText(/Disk full/)).toBeInTheDocument();
+    await waitFor(() => expect(within(column('Applied')).getByText('Role 1')).toBeInTheDocument());
+    await waitFor(() => expect(within(column('Interview')).queryByText('Role 1')).not.toBeInTheDocument(), { timeout: 3000 });
+    expect(card('Applied')).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('leaves the focus behind when a card moved by keyboard then moves by a drop or by the stage menu', async () => {
+    stageServer();
+    const user = userEvent.setup();
+    renderApp('/board');
+    await screen.findByText('Role 1');
+    const card = (stage: string) => within(column(stage)).getByRole('button', { name: /Role 1/ });
+    const fadedOut = (stage: string) => waitFor(() => expect(within(column(stage)).queryByText('Role 1')).not.toBeInTheDocument(), { timeout: 3000 });
+    const data = { getData: () => '1', setData: () => {}, dropEffect: 'move', effectAllowed: 'move' };
+
+    // A keyboard move: the focus follows the card.
+    card('Applied').focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(card('Interview')).toHaveFocus());
+    await fadedOut('Applied');
+
+    // A drop while the card's own button has the focus. The card moves, and the focus stays with the copy that fades out.
+    card('Interview').focus();
+    expect(card('Interview')).toHaveFocus();
+    fireEvent.drop(column('Offer'), { dataTransfer: data });
+    await screen.findByText('Moved to Offer.');
+    await fadedOut('Interview');
+    expect(card('Offer')).not.toHaveFocus();
+
+    // Another keyboard move, then the stage menu while the card's own button has the focus. The same holds.
+    card('Offer').focus();
+    await user.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+    await waitFor(() => expect(card('Interview')).toHaveFocus());
+    await fadedOut('Offer');
+    card('Interview').focus();
+    expect(card('Interview')).toHaveFocus();
+    fireEvent.change(within(column('Interview')).getByLabelText('Stage of Role 1'), { target: { value: 'rejected' } });
+    await screen.findByText('Moved to Rejected.');
+    await fadedOut('Interview');
+    expect(card('Rejected')).not.toHaveFocus();
+  });
+
   it('moves the application back with the undo, and the stage history holds both changes', async () => {
     const { patches } = stageServer();
     const user = userEvent.setup();
@@ -463,7 +782,8 @@ describe('application board', () => {
     await waitFor(() => expect(within(column('Offer')).queryByText('Role 1')).not.toBeInTheDocument(), { timeout: 3000 });
     // The undo is a move like any other: the same request with the earlier stage.
     expect(patches()).toEqual([{ stage: 'offer' }, { stage: 'applied' }]);
-    expect(screen.queryByText('Moved to Offer.')).not.toBeInTheDocument();
+    // The toast closes with the undo. Its fade is 160ms, longer than the card's, so it may still be leaving here.
+    await waitFor(() => expect(screen.queryByText('Moved to Offer.')).not.toBeInTheDocument());
 
     await user.click(within(column('Applied')).getByRole('button', { name: /Role 1/ }));
     const panel = await screen.findByRole('complementary', { name: 'Application details' });

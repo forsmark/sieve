@@ -1,7 +1,7 @@
-import { useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
 import type { ApplicationDto } from '../../../../shared/api';
 import { APPLICATION_STAGES, type ApplicationStage } from '../../../../shared/schemas';
 import { api } from '../../api/endpoints';
@@ -20,6 +20,10 @@ export function BoardPage() {
   useDocumentTitle('Board');
   const [dragOver, setDragOver] = useState<ApplicationStage | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  // Each column renders its own cards, so a card that changes column mounts anew there, and the old one fades out with the focus.
+  // The card last moved by keyboard keeps the focus wherever it goes: its move, a rollback after a failure, or a later move.
+  // A move by menu or drag ends that, so those moves leave the focus where it is.
+  const [followFocus, setFollowFocus] = useState<string | null>(null);
 
   const open = (id: string | undefined) => void navigate({ search: id ? { app: id } : {} });
   const selected = search.app ? apps.data?.find((a) => a.postingId === search.app) : undefined;
@@ -30,7 +34,13 @@ export function BoardPage() {
     const id = e.dataTransfer.getData('text/plain') || dragging;
     setDragging(null);
     const app = apps.data?.find((a) => a.postingId === id);
-    if (app && app.stage !== stage) move.mutate({ id: app.postingId, stage });
+    if (app && app.stage !== stage) moveWithoutFocus(app.postingId, stage);
+  };
+
+  /** A move by menu or by drag. It leaves the focus where it is. */
+  const moveWithoutFocus = (id: string, stage: ApplicationStage) => {
+    setFollowFocus(null);
+    move.mutate({ id, stage });
   };
 
   const onCardKey = (e: KeyboardEvent, app: ApplicationDto) => {
@@ -38,7 +48,9 @@ export function BoardPage() {
     e.preventDefault();
     const i = APPLICATION_STAGES.indexOf(app.stage);
     const next = APPLICATION_STAGES[i + (e.key === 'ArrowRight' ? 1 : -1)];
-    if (next) move.mutate({ id: app.postingId, stage: next });
+    if (!next) return;
+    setFollowFocus(app.postingId);
+    move.mutate({ id: app.postingId, stage: next });
   };
 
   return (
@@ -108,8 +120,9 @@ export function BoardPage() {
                             app={a}
                             active={a.postingId === search.app}
                             dragging={dragging === a.postingId}
+                            followFocus={followFocus === a.postingId}
                             onOpen={() => open(a.postingId)}
-                            onMove={(s) => move.mutate({ id: a.postingId, stage: s })}
+                            onMove={(s) => moveWithoutFocus(a.postingId, s)}
                             onKeyDown={(e) => onCardKey(e, a)}
                             onDragStart={(e) => {
                               e.dataTransfer.setData('text/plain', a.postingId);
@@ -162,6 +175,7 @@ function Card({
   app,
   active,
   dragging,
+  followFocus,
   onOpen,
   onMove,
   onKeyDown,
@@ -171,6 +185,7 @@ function Card({
   app: ApplicationDto;
   active: boolean;
   dragging: boolean;
+  followFocus: boolean;
   onOpen: () => void;
   onMove: (s: ApplicationStage) => void;
   onKeyDown: (e: KeyboardEvent) => void;
@@ -179,6 +194,16 @@ function Card({
 }) {
   const interview = app.interviewAt ? Date.parse(app.interviewAt) : NaN;
   const upcoming = Number.isFinite(interview) && interview > Date.now();
+  const button = useRef<HTMLButtonElement>(null);
+  // A card that fades out of a column is not present. When the focus is on such a copy of this card, the copy in the card's
+  // current column takes it. This runs after each render, as the copy may mount anew or come back while it fades out.
+  const present = useIsPresent();
+  useEffect(() => {
+    const own = button.current;
+    const el = document.activeElement;
+    if (!followFocus || !present || !own || el === own) return;
+    if (el instanceof HTMLElement && el.dataset.card === app.postingId) own.focus();
+  });
   return (
     <div
       draggable
@@ -192,6 +217,8 @@ function Card({
       )}
     >
       <button
+        ref={button}
+        data-card={app.postingId}
         type="button"
         onClick={onOpen}
         onKeyDown={onKeyDown}
