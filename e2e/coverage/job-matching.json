@@ -80,7 +80,8 @@
       "unit": "src/server/llm/llm.test.ts › uses the local endpoint when the user selected no provider"
     },
     "User selects Claude Code": {
-      "unit": "src/server/llm/llm.test.ts › runs later match work through the command with Sonnet 5.5 at high effort after the user saves that selection"
+      "unit": "src/server/llm/llm.test.ts › runs later match work through the command with Sonnet 5.5 at high effort after the user saves that selection",
+      "checked": "The test was written for this text in 95c6b3d: it saves Claude Code with Sonnet 5.5 at high effort, then expects the next match call to pass --model claude-sonnet-5-5 and --effort high."
     },
     "Claude Code is not installed": {
       "unit": "src/server/llm/llm.test.ts › keeps the earlier provider and reports the cause when the new provider does not respond"

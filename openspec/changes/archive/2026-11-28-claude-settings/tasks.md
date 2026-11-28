@@ -37,7 +37,8 @@
 
 ## 7. Ship
 
-- [ ] 7.1 After the owner approves the diff, merge to `main`, push, and run `portal app deploy sieve`. Verify that the deploy reports healthy and that `https://olympus.tailf4d52f.ts.net/sieve/settings` shows the section "Expanded analysis".
+- [x] 7.1 After the owner approves the diff, merge to `main`, push, and run `portal app deploy sieve`. Verify that the deploy reports healthy and that `https://olympus.tailf4d52f.ts.net/sieve/settings` shows the section "Expanded analysis".
+  95c6b3d deployed healthy on 2026-11-28. The page is behind portal sign-in, so the check is on the shipped bundle: `/app/dist/client/assets/SettingsPage-*.js` holds "Expanded analysis".
 
 ## Workflow follow-up
 
