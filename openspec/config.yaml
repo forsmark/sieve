@@ -2,6 +2,7 @@ schema: spec-driven
 skillsScope: project
 
 context: |
+  Domain words live in GLOSSARY.md at the repo root and are binding. Use those terms in code, specs and change names.
   This repo follows the spec-checks practice: load the skill spec-checks:practice before you propose, apply or archive a change. Run spec-checks verify before you archive.
 
 # Project context (optional)
