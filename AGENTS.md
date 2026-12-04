@@ -18,6 +18,12 @@ This repo follows the spec-checks practice. Load the skill `spec-checks:practice
 
 Run `pnpm check`. It runs the typecheck, the linter, the Prettier check and `spec-checks verify`. Run `pnpm format` to fix what the Prettier check reports. Run `pnpm test` for the unit tests.
 
+- `node scripts/verify.mjs --affected --list` prints each file changed since `main`, the rule it matched, and the commands that the affected verify starts. It runs nothing. Run it at the end of your work, and put its list in your report. The affected verify refuses to run until this command printed the same list.
+- `node scripts/verify.mjs --affected` runs the typecheck, the linter and the Prettier check, then the Vitest projects that the changes since `main` can reach, and the script tests when `scripts/` changed. Run it once, at the end of your work, on a clean tree.
+- `node scripts/verify.mjs` runs everything. It runs once per batch, before a release.
+- The spec checks run on their own, not in `scripts/verify.mjs`: `node tools/spec-checks/bin/spec-checks verify`. Run it before you archive a change. Before a branch merges into `main`, merge `main` into the branch, and run it there when either side touched `openspec/`.
+- Heavy jobs wait for one machine-wide lock. Start other heavy commands with `node scripts/heavy-lock.mjs <command>`, such as `node scripts/heavy-lock.mjs pnpm e2e`.
+
 ## Issues
 
 The issues are Backlog.md tasks in `backlog/`. Load the skill `backlog:practice` before you file, take, hand out, finish or archive a task.

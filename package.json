@@ -18,6 +18,7 @@
     "format:check": "prettier --check .",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm spec-checks",
     "spec-checks": "node tools/spec-checks/bin/spec-checks verify",
+    "verify": "node scripts/verify.mjs",
     "test": "vitest run",
     "e2e": "node e2e/run.mjs",
     "db:generate": "drizzle-kit generate"
