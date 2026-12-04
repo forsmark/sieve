@@ -93,7 +93,11 @@ export function BoardPage() {
           </EmptyState>
         )}
         {apps.isSuccess && apps.data.length > 0 && (
-          <div className="mosaic grid-cols-1 md:min-h-0 md:flex-1 md:grid-cols-5">
+          /*
+            A column keeps room for its cards: the stage menu shows "Withdrawn" in full at 136px, and at 152px with the 16px text of a
+            touch screen. Where five columns do not fit, as beside the application panel at 1024px, the board scrolls sideways.
+          */
+          <div className="mosaic grid-cols-1 md:min-h-0 md:flex-1 md:grid-cols-[repeat(5,minmax(8.5rem,1fr))] md:overflow-x-auto md:touch:grid-cols-[repeat(5,minmax(9.5rem,1fr))]">
             {APPLICATION_STAGES.map((stage) => {
               const cards = apps.data.filter((a) => a.stage === stage);
               return (
@@ -305,11 +309,14 @@ function Card({
         </p>
       )}
       <label className="mt-2 block text-xs">
-        {/* 28px with a mouse. The Select's own touch:h-11 and 16px text stay, because cx merges by variant. */}
+        {/*
+          28px with a mouse. The Select's own touch:h-11 and 16px text stay, because cx merges by variant.
+          8px left and 24px right padding, like the bulk bar's select, leave "Withdrawn" room beside the chevron in the narrowest column.
+        */}
         <Select
           ref={menu}
           data-card={app.postingId}
-          className="h-7 w-full py-0 text-xs"
+          className="h-7 w-full py-0 pr-6 pl-2 text-xs"
           value={app.stage}
           onChange={(e) => onMove(e.target.value as ApplicationStage)}
           aria-label={`Stage of ${app.snapshot.title}`}

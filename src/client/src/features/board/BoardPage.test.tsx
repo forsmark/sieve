@@ -1148,7 +1148,14 @@ describe('application board', () => {
     expect(screen.getByText(/^Drag a card to another column/)).toHaveClass('touch:hidden');
     // The stage menu is 28px with a mouse. Its own height must not take away the 44px and 16px text of a touch screen.
     const menu = screen.getByLabelText('Stage of Role 1');
-    expect(menu).toHaveClass('h-7', 'text-xs', 'touch:h-11', 'touch:text-base');
+    expect(menu).toHaveClass('h-7', 'text-xs', 'touch:h-11', 'touch:text-base', 'pl-2', 'pr-6');
+    expect(menu).not.toHaveClass('pr-7');
+    // A column keeps room for "Withdrawn" in its stage menu, more with the 16px text of a touch screen, and the board scrolls sideways.
+    expect(column('Applied').parentElement).toHaveClass(
+      'md:grid-cols-[repeat(5,minmax(8.5rem,1fr))]',
+      'md:touch:grid-cols-[repeat(5,minmax(9.5rem,1fr))]',
+      'md:overflow-x-auto',
+    );
     expect(within(column('Applied')).getByRole('button', { name: /Role 1/ })).toHaveClass('touch:min-h-11');
     const panel = await screen.findByRole('complementary', { name: 'Application details' });
     const close = within(panel).getByRole('button', { name: /Close/ });
