@@ -120,7 +120,7 @@ export function BoardPage() {
                     dragOver === stage && 'outline-2 -outline-offset-2 outline-accent',
                   )}
                 >
-                  <h2 className="flex items-baseline justify-between px-4 pt-3.5 pb-3 text-base font-bold">
+                  <h2 className="flex items-baseline justify-between gap-2 px-4 pt-3.5 pb-3 text-base font-bold">
                     {STAGE_LABEL[stage]}
                     <span className="tabular text-2xl leading-none font-extrabold text-muted">{cards.length}</span>
                   </h2>
@@ -251,9 +251,10 @@ function Card({
     if (!followFocus || !present || !own || el === own) return;
     if (!(el instanceof HTMLElement) || el.dataset.card !== app.postingId || !el.closest('[data-leaving]')) return;
     own.focus();
-    // The focus scrolls the menu into view. On a phone the columns stack, so the page moves to where the card landed,
-    // and the whole card shows, not only the edge of its menu.
-    if (followFocus === 'menu') root.current?.scrollIntoView({ block: 'nearest' });
+    // The whole card scrolls into view, after a move by keyboard as after a move with the menu. On a phone the columns stack,
+    // so the page moves to where the card landed, and the whole card shows, not only the edge of its menu. Where the board
+    // scrolls sideways, the focus alone leaves a card that lands half in view where it is.
+    root.current?.scrollIntoView({ block: 'nearest' });
   });
   // A read of the list can move the card within its column, for example a rollback, or the server's order after a move.
   // The card that keeps the focus then scrolls into view again. This runs before the layout animation moves the card from

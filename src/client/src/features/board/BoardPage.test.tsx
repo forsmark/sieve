@@ -453,6 +453,7 @@ describe('application board', () => {
 
   it('keeps the focus on the card through a sequence of keyboard moves', async () => {
     const { patches } = stageServer();
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     const user = userEvent.setup();
     renderApp('/board');
     await screen.findByText('Role 1');
@@ -462,6 +463,8 @@ describe('application board', () => {
     // The card moves to a column of its own, so the focus has to follow it there, and not stay on the card that fades out.
     await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
     await waitFor(() => expect(card('Interview')).toHaveFocus());
+    // The whole card scrolls into view: where the board scrolls sideways, the focus alone leaves a card half in view.
+    expect(scrolled.mock.contexts).toContain(card('Interview').closest('[draggable]'));
     await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
     await waitFor(() => expect(card('Offer')).toHaveFocus());
     await user.keyboard('{Shift>}{ArrowLeft}{/Shift}');
