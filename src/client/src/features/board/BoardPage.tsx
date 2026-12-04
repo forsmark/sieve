@@ -120,7 +120,7 @@ export function BoardPage() {
                     dragOver === stage && 'outline-2 -outline-offset-2 outline-accent',
                   )}
                 >
-                  <h2 className="flex items-baseline justify-between gap-2 px-4 pt-3.5 pb-3 text-base font-bold">
+                  <h2 className="flex items-baseline justify-between px-4 pt-3.5 pb-3 text-base font-bold">
                     {STAGE_LABEL[stage]}
                     <span className="tabular text-2xl leading-none font-extrabold text-muted">{cards.length}</span>
                   </h2>
