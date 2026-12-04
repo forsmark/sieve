@@ -22,5 +22,8 @@ scripts/verify/
 drizzle/
 pnpm-lock.yaml
 
+# Written by Backlog.md.
+backlog/
+
 # Pages and API answers captured as test input.
 src/server/sources/adapters/__fixtures__/
