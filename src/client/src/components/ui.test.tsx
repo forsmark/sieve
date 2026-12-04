@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { mockMedia } from '../test/media';
-import { Button, Chip, Select, Switch, TextArea, TextInput } from './ui';
+import { Button, Chip, Icon, Select, Switch, TextArea, TextInput } from './ui';
 
 // Vitest hands CSS imports over empty, so the test reads the file.
 const styles = readFileSync(join(import.meta.dirname, '../styles.css'), 'utf8');
@@ -35,6 +35,41 @@ const TEXT_SIZE = /^(xs|sm|base|lg|\[\d+px\])$/;
 function heightPx(el: HTMLElement): number {
   return Number(utility(el, 'h')) * 4;
 }
+
+describe('the chevron of a select', () => {
+  /** The declarations of the first rule whose whole selector is `selector`, so `input, textarea, select` does not count. */
+  function rule(selector: string): string {
+    const css = styles.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [, sel, body] of css.matchAll(/(?<=\})\s*([^{}]+?)\s*\{([^{}]*)\}/g)) if (sel === selector) return body!;
+    return 'missing';
+  }
+
+  it('turns the browser arrow off and draws the chevron-down icon, its right end 10px from the border', () => {
+    const { container } = render(<Icon name="chevron-down" />);
+    const path = container.querySelector('path')?.getAttribute('d');
+    const select = rule('select');
+    expect(select).toMatch(/appearance: none;/);
+    expect(select).toContain(`d='${path}'`);
+    expect(select).toContain("stroke='%23f5f3ee'");
+    // The path ends 4/16 of the box from its right side: 7px + 14px * 4/16 = 10.5px, less half the square cap.
+    expect(select).toMatch(/background-position: right 7px center;/);
+    expect(select).toMatch(/background-size: 14px 14px;/);
+    expect(select).toMatch(/background-repeat: no-repeat;/);
+  });
+
+  it('draws the chevron in ink inside a color field', () => {
+    expect(rule('.field select')).toContain("stroke='%23131314'");
+  });
+
+  it('keeps 28px of right padding, which holds the 7px offset and the 14px chevron', () => {
+    render(
+      <Select aria-label="Sort order">
+        <option>Best match first</option>
+      </Select>,
+    );
+    expect(screen.getByRole('combobox', { name: 'Sort order' })).toHaveClass('pr-7');
+  });
+});
 
 describe('touch sizes', () => {
   it('defines the touch variant as a coarse pointer', () => {
