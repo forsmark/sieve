@@ -180,7 +180,7 @@ describe('description', () => {
   }
 
   it('starts collapsed below 640px: the heading is a button that says it shows the text, and the text is not there', async () => {
-    mockMedia({ width: 390 });
+    mockMedia({ width: 639 });
     open(match(), { description: TEXT });
     const button = await disclosure();
     expect(button).toHaveAttribute('aria-expanded', 'false');
