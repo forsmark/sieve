@@ -26,13 +26,22 @@
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › opens the detail from ?id= and marks the posting as read"
     },
     "Description starts collapsed": {
-      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › starts collapsed: the heading is a button that says it shows the text, and the text is not there"
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › starts collapsed below 640px: the heading is a button that says it shows the text, and the text is not there"
+    },
+    "Description starts expanded on a wider window": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › starts expanded from 640px: the text shows, and the heading says it hides the text"
     },
     "User expands the description": {
       "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › shows the full description when the user activates the heading, and hides it on the next activation"
     },
     "Next posting starts collapsed": {
-      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › opens the next posting with its description collapsed after the user expanded the one before"
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › opens the next posting with its description collapsed below 640px after the user expanded the one before"
+    },
+    "Next posting starts expanded on a wider window": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › opens the next posting with its description expanded from 640px after the user collapsed the one before"
+    },
+    "Window changes width while a posting is open": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › keeps the description as it was when the window crosses 640px while a posting is open"
     },
     "Posting has no description": {
       "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › states that the source gave no description and offers nothing to expand"
