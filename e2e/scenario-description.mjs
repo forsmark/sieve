@@ -40,9 +40,10 @@ export async function runDescription({ page, api, t, base }) {
     }
   };
 
+  // The description starts expanded from 640px and collapsed below (OpenSpec change description-collapsed-on-phone).
   const sizes = [
-    { name: '1440x900', touch: false },
-    { name: '390x844 touch screen', touch: true, width: 390, height: 844 },
+    { name: '1440x900', touch: false, startsOpen: true },
+    { name: '390x844 touch screen', touch: true, width: 390, height: 844, startsOpen: false },
   ];
   for (const size of sizes) {
     if (size.touch) {
@@ -50,20 +51,33 @@ export async function runDescription({ page, api, t, base }) {
       await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     }
     let before;
-    const ready = await t.check(`setup (${size.name}): the detail view is scrolled down, with the collapsed description 200px below its top`, async () => {
+    const start = size.startsOpen ? 'expanded' : 'collapsed';
+    const setup = `setup (${size.name}): the description starts ${start}, and the detail view is scrolled down, with the collapsed description 200px below its top`;
+    const ready = await t.check(setup, async () => {
       await page.goto(`${base}/jobs?id=${posting.id}`);
       await page.waitFor(`!!${HEADING}`, { message: 'the heading of the description' });
       // The tiles fade in one after the other. Wait until nothing moves.
-      let last;
-      await until(
-        async () => {
-          const now = JSON.stringify(await page.evaluate(PLACE));
-          const still = now === last;
-          last = now;
-          return still;
-        },
-        { timeout: 5000, interval: 200, message: 'the detail view to settle' },
-      );
+      const settle = async () => {
+        let last;
+        await until(
+          async () => {
+            const now = JSON.stringify(await page.evaluate(PLACE));
+            const still = now === last;
+            last = now;
+            return still;
+          },
+          { timeout: 5000, interval: 200, message: 'the detail view to settle' },
+        );
+      };
+      await settle();
+      const opened = await page.evaluate(PLACE);
+      assert(opened.expanded === size.startsOpen, `the description starts ${opened.expanded ? 'expanded' : 'collapsed'}, not ${start}`);
+      // The checks below open the description from collapsed, so close it where it starts expanded.
+      if (opened.expanded) {
+        await page.evaluate(`(${HEADING}).click(), true`);
+        await page.waitFor(`!(${PLACE})?.expanded`, { message: 'the description to close' });
+        await settle();
+      }
       await page.evaluate(`(() => {
         const button = ${HEADING};
         let scroller = button.parentElement;

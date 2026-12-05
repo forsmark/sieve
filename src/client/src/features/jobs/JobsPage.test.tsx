@@ -432,10 +432,9 @@ describe('jobs view', () => {
 
     // The selected posting is open.
     expect(await screen.findByRole('heading', { name: 'Job 7' })).toBeInTheDocument();
-    // The description starts collapsed. Expanded, it is the description of this posting.
+    // On a wide window the description starts expanded, and it is the description of this posting.
     const details = within(screen.getByRole('complementary', { name: 'Posting details' }));
-    fireEvent.click(details.getByRole('button', { name: /^Description/ }));
-    expect(details.getByText('Build things.')).toBeInTheDocument();
+    expect(await details.findByText('Build things.')).toBeInTheDocument();
 
     // The list request has both filters.
     expect(queries.length).toBeGreaterThan(0);

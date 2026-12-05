@@ -14,7 +14,7 @@ import { useBottomBar } from '../../lib/useBottomBar';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { CoverLetter } from './CoverLetter';
 import { MatchAnalysis } from './MatchAnalysis';
-import { DETAIL_FULL_SCREEN } from './media';
+import { DETAIL_FULL_SCREEN, PHONE } from './media';
 
 /** How long a posting that the detail view opened by itself stays open before it counts as read. */
 export const AUTO_OPEN_READ_DELAY_MS = 1500;
@@ -417,9 +417,13 @@ function Detail({
   );
 }
 
-/** The description starts collapsed. The key is the posting id, so each posting opens collapsed. */
+/**
+ * The description starts collapsed below 640px and expanded from 640px. The key is the posting id, so each posting
+ * opens in the state of the layout. useState reads the width only on mount, so a resize leaves the state as it is.
+ */
 function DescriptionTile({ description, className }: { description: string | null; className: string }) {
-  const [open, setOpen] = useState(false);
+  const phone = useMediaQuery(PHONE);
+  const [open, setOpen] = useState(!phone);
   if (!description) {
     return (
       <Tile color="beige" className={className} order={7} title="Description">

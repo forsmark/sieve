@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MatchDetail, PostingDetail } from '../../../../shared/api';
 import { STATUS, makeItem, mockApi, renderApp } from '../../test-utils';
 import { resetToastsForTests } from '../../lib/toast';
+import { mockMedia } from '../../test/media';
 
 function match(extra: Partial<MatchDetail> = {}): MatchDetail {
   return {
@@ -158,7 +159,28 @@ describe('description', () => {
   const TEXT = 'Build things with TypeScript and React.';
   const disclosure = () => screen.findByRole('button', { name: /^Description/ });
 
-  it('starts collapsed: the heading is a button that says it shows the text, and the text is not there', async () => {
+  /** Opens posting 7 of two postings, whose descriptions are "First text." and "Second text.". */
+  function openFirstOfTwo() {
+    const items = [makeItem('7', 82), makeItem('8', 70)];
+    const details: Record<string, PostingDetail> = {
+      '7': detailFor('7', match(), { description: 'First text.' }),
+      '8': detailFor('8', match(), { description: 'Second text.' }),
+    };
+    mockApi({
+      'GET /api/auth/me': () => ({ authRequired: false, authenticated: true }),
+      'GET /api/status': () => STATUS,
+      'GET /api/sources': () => [],
+      'GET /api/postings': () => ({ items, total: 2, nextOffset: null }),
+      'GET /api/postings/7': () => details['7'],
+      'GET /api/postings/8': () => details['8'],
+      'PATCH /api/postings/7': () => ({ previous: [] }),
+      'PATCH /api/postings/8': () => ({ previous: [] }),
+    });
+    return renderApp('/jobs?id=7');
+  }
+
+  it('starts collapsed below 640px: the heading is a button that says it shows the text, and the text is not there', async () => {
+    mockMedia({ width: 639 });
     open(match(), { description: TEXT });
     const button = await disclosure();
     expect(button).toHaveAttribute('aria-expanded', 'false');
@@ -171,7 +193,18 @@ describe('description', () => {
     expect(button).toHaveClass('w-full', 'touch:min-h-11');
   });
 
+  it('starts expanded from 640px: the text shows, and the heading says it hides the text', async () => {
+    mockMedia({ width: 640 });
+    open(match(), { description: TEXT });
+    const button = await disclosure();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(button).toHaveTextContent(/^DescriptionHide$/);
+    const text = screen.getByText(TEXT);
+    expect(text.closest(`#${CSS.escape(button.getAttribute('aria-controls')!)}`)).not.toBeNull();
+  });
+
   it('shows the full description when the user activates the heading, and hides it on the next activation', async () => {
+    mockMedia({ width: 390 });
     open(match(), { description: TEXT });
     const user = userEvent.setup();
     const button = await disclosure();
@@ -188,23 +221,9 @@ describe('description', () => {
     expect(screen.queryByText(TEXT)).not.toBeInTheDocument();
   });
 
-  it('opens the next posting with its description collapsed after the user expanded the one before', async () => {
-    const items = [makeItem('7', 82), makeItem('8', 70)];
-    const details: Record<string, PostingDetail> = {
-      '7': detailFor('7', match(), { description: 'First text.' }),
-      '8': detailFor('8', match(), { description: 'Second text.' }),
-    };
-    mockApi({
-      'GET /api/auth/me': () => ({ authRequired: false, authenticated: true }),
-      'GET /api/status': () => STATUS,
-      'GET /api/sources': () => [],
-      'GET /api/postings': () => ({ items, total: 2, nextOffset: null }),
-      'GET /api/postings/7': () => details['7'],
-      'GET /api/postings/8': () => details['8'],
-      'PATCH /api/postings/7': () => ({ previous: [] }),
-      'PATCH /api/postings/8': () => ({ previous: [] }),
-    });
-    const { history } = renderApp('/jobs?id=7');
+  it('opens the next posting with its description collapsed below 640px after the user expanded the one before', async () => {
+    mockMedia({ width: 390 });
+    const { history } = openFirstOfTwo();
     const user = userEvent.setup();
     await user.click(await disclosure());
     expect(await screen.findByText('First text.')).toBeInTheDocument();
@@ -212,6 +231,38 @@ describe('description', () => {
     history.push('/jobs?id=8');
     await screen.findByRole('heading', { name: 'Job 8', level: 2 });
     await waitFor(() => expect(screen.queryByText('First text.')).not.toBeInTheDocument());
+    expect(await disclosure()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Second text.')).not.toBeInTheDocument();
+  });
+
+  it('opens the next posting with its description expanded from 640px after the user collapsed the one before', async () => {
+    mockMedia({ width: 1440 });
+    const { history } = openFirstOfTwo();
+    const user = userEvent.setup();
+    expect(await screen.findByText('First text.')).toBeInTheDocument();
+    await user.click(await disclosure());
+    expect(screen.queryByText('First text.')).not.toBeInTheDocument();
+
+    history.push('/jobs?id=8');
+    await screen.findByRole('heading', { name: 'Job 8', level: 2 });
+    expect(await screen.findByText('Second text.')).toBeInTheDocument();
+    expect(await disclosure()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('keeps the description as it was when the window crosses 640px while a posting is open', async () => {
+    const media = mockMedia({ width: 1440 });
+    const { history } = openFirstOfTwo();
+    expect(await screen.findByText('First text.')).toBeInTheDocument();
+    act(() => media.set({ width: 390 }));
+    expect(await disclosure()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('First text.')).toBeInTheDocument();
+
+    // A posting opened on the narrow window starts collapsed, and stays so when the window widens.
+    history.push('/jobs?id=8');
+    await screen.findByRole('heading', { name: 'Job 8', level: 2 });
+    await waitFor(() => expect(screen.queryByText('First text.')).not.toBeInTheDocument());
+    expect(await disclosure()).toHaveAttribute('aria-expanded', 'false');
+    act(() => media.set({ width: 1440 }));
     expect(await disclosure()).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Second text.')).not.toBeInTheDocument();
   });
