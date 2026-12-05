@@ -2,6 +2,13 @@
  * The record that a passed verify leaves, and verify.mjs writing it. verify
  * runs in a scratch repository with stand-ins for the package managers, so no
  * real check or test runs.
+ *
+ * The end-to-end test follows sieve's layout, the Vitest projects of PROJECTS,
+ * and its CONFIG.testFiltered. Change it where the project's layout and testFiltered
+ * differ, keep each test, and keep the next line: the fstack audit reads it to
+ * tell this copy from an older one. The line is a hash of the template's code,
+ * without its comments. When you merge in a newer template, take its line too.
+ * fstack template 00e07ba8f315
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -303,7 +310,7 @@ describe('verify.mjs', () => {
   it('records an affected run that passed on a clean tree', () => {
     const { status, out } = listThenVerify(['--affected', '--base', 'base']);
     assert.equal(status, 0, out);
-    assert.match(out, /verify: affected since base: no package\. Script tests: no\./);
+    assert.match(out, /verify: affected since base: no (package|project)\. Script tests: no\./);
     const [record, ...more] = recorded();
     assert.equal(more.length, 0);
     assert.deepEqual(
@@ -335,12 +342,12 @@ describe('verify.mjs', () => {
       git('commit', '-q', '-am', 'Change the server');
       const { status, out } = listThenVerify(['--affected', '--base', 'base']);
       assert.equal(status, 0, out);
-      assert.match(out, /affected since base: src\/server and their dependents\./);
-      assert.match(out, /^ {2}src\/server\/index\.js: the tests of src\/server and /m);
+      assert.match(out, /affected since base: the projects server\./);
+      assert.match(out, /^ {2}src\/server\/index\.js: the tests of the projects server$/m);
       // The list comes before the first command.
       const listed = out.indexOf('verify: this run starts, in order:');
       assert.ok(listed >= 0 && listed < out.indexOf('ran '), out);
-      // CONFIG.testFiltered runs the Vitest project of the changed package.
+      // CONFIG.testFiltered runs the Vitest project of the changed folder.
       assert.ok(out.includes('\nran pnpm exec vitest run --project=server\n'), out);
     } finally {
       git('checkout', '-q', 'main');
@@ -355,8 +362,8 @@ describe('verify.mjs', () => {
       const { status, out } = verify(['--affected', '--list', '--base', 'base']);
       assert.equal(status, 0, out);
       assert.match(out, /^verify: 2 files changed since the merge base [0-9a-f]{12}:$/m);
-      const core = 'src/server/index.js: the tests of src/server and of each package';
-      assert.ok(out.includes(`\n  ${core} that depends on it\n`), out);
+      const core = 'src/server/index.js: the tests of the projects server';
+      assert.ok(out.includes(`\n  ${core}\n`), out);
       assert.match(out, /^ {2}NOTES\.md: no tests, as NO_TESTS matches it$/m);
       // CONFIG.testFiltered, as the test above checks.
       assert.ok(out.includes('\n  pnpm exec vitest run --project=server\n'), out);
@@ -383,11 +390,67 @@ describe('verify.mjs', () => {
       });
       const out = result.stdout + result.stderr;
       assert.equal(result.status, 0, out);
-      assert.ok(out.includes('\n  src/server/new.js: the tests of src/server and'), out);
+      assert.ok(out.includes('\n  src/server/new.js: the tests of the projects server\n'), out);
       assert.ok(out.includes(`\n  ${name}: no tests, as NO_TESTS matches it\n`), out);
     } finally {
       rmSync(join(work, 'src/server/new.js'));
       rmSync(join(work, name));
+    }
+  });
+
+  it('tests the projects a change reaches, by name, when they have no package.json', () => {
+    const layout = join(work, 'scripts/verify/affected.mjs');
+    // The declaration: null, a list on one line, or a list that ends with `];` on a line of
+    // its own, before the next export.
+    const declared =
+      /^export const PROJECTS = (?:null;|\[.*\];|\[(?:(?!^export )[\s\S])*?^[ \t]*\];)/m;
+    assert.match(
+      readFileSync(layout, 'utf8'),
+      declared,
+      'write PROJECTS in verify/affected.mjs as null, or as a list that ends with ]; at the start of a line',
+    );
+    git('checkout', '-q', '-b', 'projects');
+    try {
+      const projects = `export const PROJECTS = [
+  { folder: 'src/client', runs: ['client'] },
+  { folder: 'src/server', runs: ['server'] },
+  { folder: 'src/shared', runs: ['client', 'server'] },
+];`;
+      const replaced = readFileSync(layout, 'utf8').replace(declared, projects);
+      // The rest of the layout stays.
+      assert.match(replaced, /^export const NO_TESTS\b/m);
+      writeFileSync(layout, replaced);
+      for (const folder of ['client', 'server', 'shared']) {
+        mkdirSync(join(work, 'src', folder), { recursive: true });
+        writeFileSync(join(work, 'src', folder, 'a.js'), 'export const one = 1;\n');
+      }
+      git('add', '.');
+      git('commit', '-q', '-m', 'Name the projects');
+      git('branch', 'projects-base');
+      writeFileSync(join(work, 'src/client/a.js'), 'export const one = 2;\n');
+      git('commit', '-q', '-am', 'Change the client');
+
+      const { status, out } = listThenVerify(['--affected', '--base', 'projects-base']);
+      assert.equal(status, 0, out);
+      assert.match(out, /affected since projects-base: the projects client\. Script tests: no\./);
+      assert.match(out, /^ {2}src\/client\/a\.js: the tests of the projects client$/m);
+      // The test command names the project, whatever CONFIG.testFiltered makes of the name.
+      // The checks of CONFIG run too, and name no project.
+      const ran = out.split('\n').filter((line) => line.startsWith('ran '));
+      assert.equal(ran.filter((line) => /\bclient\b/.test(line)).length, 1, out);
+      for (const line of ran) assert.doesNotMatch(line, /\bserver\b|\.\.\.\[/);
+
+      writeFileSync(join(work, 'src/shared/a.js'), 'export const one = 3;\n');
+      const shared = verify(['--affected', '--list', '--base', 'projects-base']);
+      assert.equal(shared.status, 0, shared.out);
+      assert.match(shared.out, /affected since projects-base: the projects client, server\./);
+      assert.match(shared.out, /^ {2}src\/shared\/a\.js: the tests of the projects client, server$/m);
+    } finally {
+      git('checkout', '-q', '-f', 'main');
+      git('clean', '-q', '-fd', 'src');
+      for (const branch of ['projects', 'projects-base']) {
+        if (git('branch', '--list', branch)) git('branch', '-q', '-D', branch);
+      }
     }
   });
 

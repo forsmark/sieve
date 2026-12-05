@@ -4,57 +4,18 @@
  * this skips still runs before anything ships.
  *
  * Edit the layout below to match the repository. affected.test.mjs holds the
- * map in EXTRA_TESTS to what the tests read.
+ * map in EXTRA_TESTS to what the tests read. Keep the rest, and keep the next
+ * line: the fstack audit reads it to tell this copy from an older one. The
+ * line is a hash of the template's code, without its comments. When you merge
+ * in a newer template, take its line too.
+ * fstack template 6986e883d951
  */
-
-/**
- * sieve is one pnpm package. Its unit tests run in the two Vitest projects of
- * vitest.config.ts, so each project counts as a package here: its folder, its
- * project name, and the projects whose code it imports. `src/shared` belongs
- * to neither, so a change there runs every test, as a root file does.
- * affected.test.mjs checks this list against vitest.config.ts.
- */
-export const PROJECTS = [
-  { folder: 'src/client', name: 'client', depends: [] },
-  { folder: 'src/server', name: 'server', depends: [] },
-];
 
 /**
  * A path inside a workspace package. The match is the package's folder, such as
- * `src/server`. Write another pattern when packages sit elsewhere.
+ * `packages/core`. Write another pattern when packages sit elsewhere.
  */
-export const PACKAGE = /^src\/(client|server)(?=\/)/;
-
-/**
- * The Vitest projects that the filters of CONFIG.testFiltered in verify.mjs
- * select. A filter `...[<commit>]` selects the project of each changed file in
- * `files`, and each project that depends on it. Any other filter is a project
- * name.
- */
-export function projectsOf(filters, files) {
-  const names = new Set();
-  for (const filter of filters) {
-    if (!filter.startsWith('...[')) {
-      names.add(filter);
-      continue;
-    }
-    for (const file of files) {
-      const folder = PACKAGE.exec(file)?.[0];
-      const project = PROJECTS.find((one) => one.folder === folder);
-      if (project) names.add(project.name);
-    }
-  }
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const { name, depends } of PROJECTS) {
-      if (!names.has(name) && depends.some((dep) => names.has(dep))) {
-        names.add(name);
-        grew = true;
-      }
-    }
-  }
-  return [...names].sort();
-}
+export const PACKAGE = /^(apps|packages)\/[^/]+(?=\/)/;
 
 /**
  * The folder of scripts that is no workspace package. Its tests run with
@@ -62,6 +23,36 @@ export function projectsOf(filters, files) {
  * the repository has no such folder.
  */
 export const SCRIPTS_DIR = 'scripts';
+
+/**
+ * Where the test runner runs, and so where a bare call such as
+ * `resolve('src/a.png')` starts. 'package' when each package's tests run in the
+ * package's folder, as `turbo run test` runs them. 'root' when one runner runs
+ * from the repository root, as Vitest does with `projects` in a root config.
+ */
+export const TESTS_RUN_FROM = 'root';
+
+/**
+ * The test projects of a repository whose projects have no package.json of
+ * their own, such as the Vitest projects of one package under src/client and
+ * src/server. Each entry names a folder, and the projects that a change in it
+ * runs, by the names that the test runner selects them by: the project whose
+ * tests sit there, and each project whose tests load its code. The deepest
+ * folder that holds a file decides. With PROJECTS set, it takes the place of
+ * PACKAGE, and verify passes the project names to CONFIG.testFiltered.
+ *
+ * Null in a workspace with a package.json in each package, as under turbo:
+ * PACKAGE finds the packages, and the runner's filter follows their dependencies.
+ *
+ * sieve is one pnpm package. Its unit tests run in the two Vitest projects of
+ * vitest.config.ts. affected.test.mjs checks this list against that file.
+ */
+export const PROJECTS = [
+  { folder: 'src/client', runs: ['client'] },
+  { folder: 'src/server', runs: ['server'] },
+  // Both projects load the shared code, and the server project holds its tests.
+  { folder: 'src/shared', runs: ['client', 'server'] },
+];
 
 /**
  * A change that matches one of these alone runs no tests, unless EXTRA_TESTS
@@ -93,8 +84,8 @@ export const SCRIPT_TESTS = 'scripts';
  * dependents of that package. The test runner finds those by itself. Each entry
  * names a test that reads a file outside its own package, and why.
  * `affected.test.mjs` fails when a test reads across packages and no entry here
- * runs it. `tests` holds package names, or SCRIPT_TESTS. Here a package name
- * is a Vitest project name from PROJECTS.
+ * runs it. `tests` holds package names, or SCRIPT_TESTS. Here they are the
+ * Vitest project names of PROJECTS.
  */
 export const EXTRA_TESTS = [
   // `edge.test.ts` in server fetches /icon.png. With no client built, `iconFile` in
@@ -109,17 +100,38 @@ export const EXTRA_TESTS = [
  */
 export const READS_THE_WHOLE_REPO = [];
 
+/**
+ * The folder of the package or the project that holds `file`, or undefined.
+ * With `projects` set, the deepest folder of PROJECTS that holds the file.
+ * Otherwise the folder that PACKAGE finds.
+ */
+export function packageOf(file, projects = PROJECTS) {
+  if (!projects) return PACKAGE.exec(file)?.[0];
+  const holders = projects
+    .map(({ folder }) => folder)
+    .filter((folder) => file.startsWith(`${folder}/`));
+  return holders.sort((a, b) => b.length - a.length)[0];
+}
+
+/** The project names that a change in `folder`, a folder of PROJECTS, runs. */
+export function runsOf(folder, projects = PROJECTS) {
+  const entries = projects.filter((project) => project.folder === folder);
+  return [...new Set(entries.flatMap(({ runs }) => runs ?? []))].sort();
+}
+
 const matches = (file, rule) => (typeof rule === 'string' ? file.startsWith(rule) : rule.test(file));
 
 /**
  * What a change to one file runs, as `{ rule, package, extra, scripts }`.
- * `rule` names the rule that matched: `scripts`, `package`, `no-tests` or
- * `root`. `package` is the package folder, for the rule `package` only.
- * `extra` names the packages that EXTRA_TESTS adds. `scripts` says whether the
- * tests of SCRIPTS_DIR run. verify prints this for each file, so an agent sees
- * what runs before it runs.
+ * `rule` names the rule that matched: `scripts`, `package`, `project`,
+ * `no-tests` or `root`. `package` is the package folder, for the rule
+ * `package` only. The rule `project` matches with PROJECTS set, in place of
+ * `package`: it has `folder`, the folder of PROJECTS, and `projects`, the names
+ * that its entry runs. `extra` names the packages or projects that EXTRA_TESTS
+ * adds. `scripts` says whether the tests of SCRIPTS_DIR run. verify prints this
+ * for each file, so an agent sees what runs before it runs.
  */
-export function ruleOf(file, extraTests = EXTRA_TESTS) {
+export function ruleOf(file, extraTests = EXTRA_TESTS, projects = PROJECTS) {
   let scripts = false;
   const extra = new Set();
   for (const { path, tests } of extraTests) {
@@ -134,7 +146,10 @@ export function ruleOf(file, extraTests = EXTRA_TESTS) {
   if (SCRIPTS_DIR && file.startsWith(`${SCRIPTS_DIR}/`)) {
     return found('scripts', { scripts: true });
   }
-  const folder = PACKAGE.exec(file)?.[0];
+  const folder = packageOf(file, projects);
+  if (folder && projects) {
+    return found('project', { folder, projects: runsOf(folder, projects) });
+  }
   if (folder) return found('package', { package: folder });
   if (NO_TESTS.some((rule) => matches(file, rule))) return found('no-tests');
   // A root file, such as the lockfile or a shared config, can change any
@@ -147,15 +162,16 @@ export function ruleOf(file, extraTests = EXTRA_TESTS) {
  * `packages` is `all`, `changed` or `none`. `changed` means the changed
  * packages and their dependents, which the test runner's filter selects.
  * `extra` names more packages to test. `scripts` says whether the tests of
- * SCRIPTS_DIR run.
+ * SCRIPTS_DIR run. With PROJECTS set, `packages` is `all` or `none`, and
+ * `extra` names each project to test.
  */
-export function scopeOf(files, extraTests = EXTRA_TESTS) {
+export function scopeOf(files, extraTests = EXTRA_TESTS, projects = PROJECTS) {
   let packages = 'none';
   let scripts = false;
   const extra = new Set();
   for (const file of files) {
-    const found = ruleOf(file, extraTests);
-    for (const name of found.extra) extra.add(name);
+    const found = ruleOf(file, extraTests, projects);
+    for (const name of [...found.extra, ...(found.projects ?? [])]) extra.add(name);
     if (found.scripts) scripts = true;
     if (found.rule === 'root') packages = 'all';
     else if (found.rule === 'package' && packages === 'none') packages = 'changed';
