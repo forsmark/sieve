@@ -11,9 +11,19 @@ openspec/
 .impeccable/
 tools/spec-checks/
 
+# Copies of the affected-tests templates from fstack. They keep the templates'
+# format, so a diff against the templates shows only this repo's edits.
+scripts/heavy-lock.mjs
+scripts/heavy-lock.test.mjs
+scripts/verify.mjs
+scripts/verify/
+
 # Written by drizzle-kit and pnpm.
 drizzle/
 pnpm-lock.yaml
+
+# Written by Backlog.md.
+backlog/
 
 # Pages and API answers captured as test input.
 src/server/sources/adapters/__fixtures__/

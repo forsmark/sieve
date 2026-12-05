@@ -7,6 +7,7 @@ data/
 .plan-url
 .env
 .claude/settings.local.json
+.claude/worktrees/
 
 # impeccable-live-ignore-start
 .impeccable/hook.cache.json

@@ -1,5 +1,5 @@
 {
-  "baseRefs": ["origin/main"],
+  "baseRefs": ["main"],
   "checks": ["validate", "coverage", "shall", "dropped", "repeated", "gate"],
   "baselines": {
     "validate": "openspec/long-requirements-not-yet.txt",
@@ -13,7 +13,7 @@
       { "kind": "vitest", "roots": ["src"] }
     ]
   },
-  "glossary": null,
+  "glossary": "GLOSSARY.md",
   "sweep": {
     "groups": {},
     "dismissed": "openspec/disagreements-dismissed.txt"
