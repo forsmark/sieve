@@ -261,6 +261,22 @@ input[type='checkbox']:indeterminate {
 }
 
 /*
+ * Selects draw their own chevron, the path of the chevron-down icon, in their right padding.
+ * Chrome puts its own arrow against the right border, whatever the padding, so the browser's arrow is off.
+ * The chevron is 14px, and its right end sits about 10px from the border, as far as the text sits from the left border.
+ */
+select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23f5f3ee' stroke-width='1.75' stroke-linecap='square'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  background-size: 14px 14px;
+}
+.field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23131314' stroke-width='1.75' stroke-linecap='square'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+}
+
+/*
  * The slider: a square 20px thumb in the accent color on a 1px strong hairline track.
  * On a touch screen the row is 44px high, so the whole row takes the finger.
  */

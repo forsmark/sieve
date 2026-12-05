@@ -1823,8 +1823,8 @@ describe('bulk actions', () => {
     for (const b of within(bar).getAllByRole('button')) expect(b).toHaveClass('h-11');
     const more = within(bar).getByRole('combobox', { name: 'More bulk actions' });
     expect(more).toHaveDisplayValue('More');
-    // Chrome draws the menu arrow inside the content box. With the 28px right padding of a select, "More" was cut at 375px.
-    expect(more).toHaveClass('px-2');
+    // 8px left and 24px right padding keep "More" in view beside the chevron down to 320px. The plain 10px and 28px cut it there.
+    expect(more).toHaveClass('pl-2', 'pr-6');
     expect(more).not.toHaveClass('pr-7');
     // The card's selection box takes a 44px corner on a touch screen.
     expect(screen.getByRole('checkbox', { name: 'Select Job 1' }).closest('label')).toHaveClass('size-10', 'touch:size-11');
