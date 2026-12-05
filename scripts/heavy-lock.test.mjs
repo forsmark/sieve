@@ -14,7 +14,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { deviceNumber, HELD, heldAbove, lockHolders, parentPid, projectName } from './heavy-lock.mjs';
+import {
+  deviceNumber,
+  fdinfoLocks,
+  HELD,
+  heldAbove,
+  lockHolders,
+  parentPid,
+  projectName,
+} from './heavy-lock.mjs';
 
 const MODULE = join(dirname(fileURLToPath(import.meta.url)), 'heavy-lock.mjs');
 
@@ -39,11 +47,13 @@ describe('lockHolders', () => {
     '1: FLOCK  ADVISORY  WRITE 4242 103:02:917504 0 EOF',
     '1: -> FLOCK  ADVISORY  WRITE 5151 103:02:917504 0 EOF',
     '2: POSIX  ADVISORY  WRITE 777 103:02:12 0 EOF',
+    '4: POSIX  ADVISORY  WRITE 8383 103:02:917504 0 EOF',
+    '5: OFDLCK ADVISORY  READ  -1 103:02:917504 0 EOF',
     '3: FLOCK  ADVISORY  WRITE 6262 00:2e:917504 0 EOF',
     '',
   ].join('\n');
 
-  it('names the process that holds the file, and not one that waits for it', () => {
+  it('names the process that holds a flock on the file, and not one that waits for it or holds a POSIX or OFD lock', () => {
     assert.deepEqual(lockHolders(locks, disk, 917504n), [4242]);
   });
 
@@ -81,47 +91,87 @@ describe('lockHolders', () => {
   });
 });
 
+describe('fdinfoLocks', () => {
+  const held = 'pos:\t0\nflags:\t0100000\nmnt_id:\t40\nino:\t917504\nlock:\t1: FLOCK  ADVISORY  WRITE 4242 00:2f:917504 0 EOF\n';
+
+  it('is true for a flock on the inode, whatever device the line names', () => {
+    assert.equal(fdinfoLocks(held, 917504n), true);
+    assert.equal(fdinfoLocks(held, 917504), true);
+  });
+
+  it('is false for a flock on another inode', () => {
+    assert.equal(fdinfoLocks(held, 12n), false);
+  });
+
+  it('is false for an open file with no lock line', () => {
+    assert.equal(fdinfoLocks('pos:\t0\nflags:\t0100000\nmnt_id:\t40\nino:\t917504\n', 917504n), false);
+  });
+
+  it('is false for a POSIX lock on the inode', () => {
+    assert.equal(fdinfoLocks('lock:\t1: POSIX  ADVISORY  WRITE 4242 103:02:917504 0 EOF\n', 917504n), false);
+  });
+});
+
 describe('heldAbove on a stand-in /proc', () => {
   const lockFile = '/cache/heavy.lock';
   const disk = deviceNumber(0x103, 0x02);
   const other = deviceNumber(0x103, 0x05);
   const ino = 917504n;
   const parent = 4242;
+  const grandparent = 3131;
+  const fdinfo = (lock) => `pos:\t0\nflags:\t0100000\nmnt_id:\t40\nino:\t${ino}\n${lock ? `lock:\t${lock}\n` : ''}`;
+  /** An open file on a hung network mount: its fdinfo reads, and stat on it would never return. */
+  const hung = { fdinfo: 'pos:\t0\nflags:\t0100000\nmnt_id:\t91\nino:\t55\n', stat: 'hangs' };
 
   /**
-   * This process runs under `parent`, which has the file `open` (device and
-   * inode) open on fd 3 with a flock. /proc/locks holds `locks`.
+   * This process runs under `parent`, which runs under `grandparent`. Each has
+   * the open files `fds`, keyed by fd, with the fdinfo text and the stat of
+   * each. /proc/locks holds `locks`. `statted` lists each path stat ran on.
    */
-  function system({ locks, open }) {
+  function system({ locks, fds = {}, grandparentFds = {} }) {
     const files = {
       '/proc/locks': locks,
       [`/proc/${process.pid}/stat`]: `${process.pid} (node) S ${parent} 1 1 0 -1`,
-      [`/proc/${parent}/stat`]: `${parent} (flock) S 1 1 1 0 -1`,
-      [`/proc/${parent}/fdinfo/3`]: 'pos:\t0\nflags:\t0100000\nlock:\t1: FLOCK  ADVISORY  WRITE 4242 103:02:917504 0 EOF\n',
+      [`/proc/${parent}/stat`]: `${parent} (node) S ${grandparent} 1 1 0 -1`,
+      [`/proc/${grandparent}/stat`]: `${grandparent} (sh) S 1 1 1 0 -1`,
     };
-    const stats = { [lockFile]: { dev: disk, ino }, [`/proc/${parent}/fd/3`]: open };
+    const stats = { [lockFile]: { dev: disk, ino } };
+    const dirs = {};
+    for (const [pid, open] of [[parent, fds], [grandparent, grandparentFds]]) {
+      dirs[`/proc/${pid}/fd`] = Object.keys(open);
+      for (const [fd, { fdinfo, stat }] of Object.entries(open)) {
+        files[`/proc/${pid}/fdinfo/${fd}`] = fdinfo;
+        stats[`/proc/${pid}/fd/${fd}`] = stat;
+      }
+    }
     const missing = (path) => Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
+    const statted = [];
     return {
+      statted,
       readFileSync(path) {
         if (!(path in files)) throw missing(path);
         return files[path];
       },
       readdirSync(path) {
-        if (path === `/proc/${parent}/fd`) return ['3'];
-        throw missing(path);
+        if (!(path in dirs)) throw missing(path);
+        return dirs[path];
       },
       statSync(path, options) {
         assert.deepEqual(options, { bigint: true });
+        statted.push(path);
         if (!(path in stats)) throw missing(path);
+        if (stats[path] === 'hangs') throw new Error(`stat hung on ${path}`);
         return stats[path];
       },
     };
   }
 
+  const fdStats = (sys) => sys.statted.filter((path) => /^\/proc\/\d+\/fd\//.test(path));
+
   it('is false when the parent locks a file on another device with the same inode', () => {
     const sys = system({
       locks: `1: FLOCK  ADVISORY  WRITE ${parent} 103:05:917504 0 EOF\n`,
-      open: { dev: other, ino },
+      fds: { 3: { fdinfo: fdinfo(`1: FLOCK  ADVISORY  WRITE ${parent} 103:05:917504 0 EOF`), stat: { dev: other, ino } } },
     });
     assert.equal(heldAbove({}, lockFile, sys), false);
   });
@@ -129,15 +179,31 @@ describe('heldAbove on a stand-in /proc', () => {
   it('is true when /proc/locks names the parent for this device and inode', () => {
     const sys = system({
       locks: `1: FLOCK  ADVISORY  WRITE ${parent} 103:02:917504 0 EOF\n`,
-      open: { dev: other, ino },
+      fds: { 3: hung },
     });
     assert.equal(heldAbove({}, lockFile, sys), true);
+  });
+
+  it('is false when the parent holds a POSIX lock on the lock file', () => {
+    const sys = system({
+      locks: `1: POSIX  ADVISORY  WRITE ${parent} 103:02:917504 0 EOF\n`,
+      fds: { 3: { fdinfo: fdinfo(`1: POSIX  ADVISORY  WRITE ${parent} 103:02:917504 0 EOF`), stat: { dev: disk, ino } } },
+    });
+    assert.equal(heldAbove({}, lockFile, sys), false);
+  });
+
+  it('is false when the parent holds an OFD lock on the lock file', () => {
+    const sys = system({
+      locks: '1: OFDLCK ADVISORY  WRITE -1 103:02:917504 0 EOF\n',
+      fds: { 3: { fdinfo: fdinfo('1: OFDLCK ADVISORY  WRITE -1 103:02:917504 0 EOF'), stat: { dev: disk, ino } } },
+    });
+    assert.equal(heldAbove({}, lockFile, sys), false);
   });
 
   it('is true when the holder in /proc/locks is gone and the parent holds the lock through its open file', () => {
     const sys = system({
       locks: '1: FLOCK  ADVISORY  WRITE 99999 103:02:917504 0 EOF\n',
-      open: { dev: disk, ino },
+      fds: { 3: { fdinfo: fdinfo('1: FLOCK  ADVISORY  WRITE 99999 103:02:917504 0 EOF'), stat: { dev: disk, ino } } },
     });
     assert.equal(heldAbove({}, lockFile, sys), true);
   });
@@ -145,17 +211,45 @@ describe('heldAbove on a stand-in /proc', () => {
   it('is false when the gone holder locked the same inode on another device', () => {
     const sys = system({
       locks: '1: FLOCK  ADVISORY  WRITE 99999 103:05:917504 0 EOF\n',
-      open: { dev: other, ino },
+      fds: { 3: { fdinfo: fdinfo('1: FLOCK  ADVISORY  WRITE 99999 103:05:917504 0 EOF'), stat: { dev: other, ino } } },
     });
     assert.equal(heldAbove({}, lockFile, sys), false);
   });
 
   it('is true through the open file where /proc/locks shows another device than stat, as on a btrfs subvolume', () => {
     const sys = system({
-      locks: `1: FLOCK  ADVISORY  WRITE ${parent} 00:2f:917504 0 EOF\n`,
-      open: { dev: disk, ino },
+      locks: '1: FLOCK  ADVISORY  WRITE 99999 00:2f:917504 0 EOF\n',
+      fds: { 3: { fdinfo: fdinfo('1: FLOCK  ADVISORY  WRITE 99999 00:2f:917504 0 EOF'), stat: { dev: disk, ino } } },
     });
     assert.equal(heldAbove({}, lockFile, sys), true);
+  });
+
+  it('finds the btrfs holder in the grandparent, and stats only its open file that holds the lock', () => {
+    const sys = system({
+      locks: '1: FLOCK  ADVISORY  WRITE 99999 00:2f:917504 0 EOF\n',
+      fds: { 4: hung },
+      grandparentFds: {
+        5: hung,
+        7: { fdinfo: fdinfo('1: FLOCK  ADVISORY  WRITE 99999 00:2f:917504 0 EOF'), stat: { dev: disk, ino } },
+      },
+    });
+    assert.equal(heldAbove({}, lockFile, sys), true);
+    assert.deepEqual(fdStats(sys), [`/proc/${grandparent}/fd/7`]);
+  });
+
+  it('stats no open file of an ancestor when no one holds the lock', () => {
+    const sys = system({
+      locks: '1: FLOCK  ADVISORY  WRITE 777 00:7d:12 0 EOF\n',
+      fds: {
+        3: hung,
+        4: { fdinfo: fdinfo(), stat: { dev: disk, ino } },
+        5: { fdinfo: fdinfo('1: FLOCK  ADVISORY  WRITE 777 00:7d:12 0 EOF'), stat: { dev: other, ino: 12n } },
+        6: { fdinfo: fdinfo('1: POSIX  ADVISORY  WRITE 4242 103:02:917504 0 EOF'), stat: { dev: disk, ino } },
+      },
+      grandparentFds: { 8: hung },
+    });
+    assert.equal(heldAbove({}, lockFile, sys), false);
+    assert.deepEqual(fdStats(sys), []);
   });
 });
 

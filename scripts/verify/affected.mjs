@@ -8,7 +8,7 @@
  * line: the fstack audit reads it to tell this copy from an older one. The
  * line is a hash of the template's code, without its comments. When you merge
  * in a newer template, take its line too.
- * fstack template 6986e883d951
+ * fstack template a62fe1064f4e
  */
 
 /**
@@ -41,6 +41,13 @@ export const TESTS_RUN_FROM = 'root';
  * folder that holds a file decides. With PROJECTS set, it takes the place of
  * PACKAGE, and verify passes the project names to CONFIG.testFiltered.
  *
+ * An entry may also name in `tests` the projects that run the tests in its
+ * folder, when they are fewer than `runs`. Each must be in `runs`. Without
+ * `tests`, they are the projects of `runs`. The guard in affected.test.mjs
+ * holds each test file in the folder, as TEST_FILE says, to those projects: a
+ * change to what the test reads must run them. It holds each other file there
+ * to the projects of `runs`, because each of them loads that code.
+ *
  * Null in a workspace with a package.json in each package, as under turbo:
  * PACKAGE finds the packages, and the runner's filter follows their dependencies.
  *
@@ -51,8 +58,16 @@ export const PROJECTS = [
   { folder: 'src/client', runs: ['client'] },
   { folder: 'src/server', runs: ['server'] },
   // Both projects load the shared code, and the server project holds its tests.
-  { folder: 'src/shared', runs: ['client', 'server'] },
+  { folder: 'src/shared', runs: ['client', 'server'], tests: ['server'] },
 ];
+
+/**
+ * What a test file is, by its path. The guard holds a test file in a folder of
+ * PROJECTS to the `tests` of its entry, and any other file there to its `runs`.
+ * The default matches Vitest's default names, `*.{test,spec}.?(c|m)[jt]s?(x)`.
+ * Write the names of the project's runner when they differ.
+ */
+export const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 /**
  * A change that matches one of these alone runs no tests, unless EXTRA_TESTS
