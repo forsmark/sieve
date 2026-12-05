@@ -1,28 +1,161 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { HELD, heldAbove, lockHolders, parentPid, projectName } from './heavy-lock.mjs';
+import { deviceNumber, HELD, heldAbove, lockHolders, parentPid, projectName } from './heavy-lock.mjs';
 
 const MODULE = join(dirname(fileURLToPath(import.meta.url)), 'heavy-lock.mjs');
 
+describe('deviceNumber', () => {
+  it('encodes a small major and minor as stat does', () => {
+    assert.equal(deviceNumber(0x103, 0x02), 66306n);
+    assert.equal(deviceNumber(0, 0x2e), 46n);
+  });
+
+  it('puts the high bits of the minor above the major', () => {
+    assert.equal(deviceNumber(8, 0x12345), 0x12300845n);
+  });
+
+  it('puts the high bits of the major above bit 32', () => {
+    assert.equal(deviceNumber(0x1234, 0), 0x100000023400n);
+  });
+});
+
 describe('lockHolders', () => {
+  const disk = deviceNumber(0x103, 0x02);
   const locks = [
     '1: FLOCK  ADVISORY  WRITE 4242 103:02:917504 0 EOF',
     '1: -> FLOCK  ADVISORY  WRITE 5151 103:02:917504 0 EOF',
     '2: POSIX  ADVISORY  WRITE 777 103:02:12 0 EOF',
+    '3: FLOCK  ADVISORY  WRITE 6262 00:2e:917504 0 EOF',
     '',
   ].join('\n');
 
   it('names the process that holds the file, and not one that waits for it', () => {
-    assert.deepEqual(lockHolders(locks, 917504), [4242]);
+    assert.deepEqual(lockHolders(locks, disk, 917504n), [4242]);
   });
 
   it('names nobody for a file that no one locks', () => {
-    assert.deepEqual(lockHolders(locks, 1), []);
+    assert.deepEqual(lockHolders(locks, disk, 1n), []);
+  });
+
+  it('matches the device too, so the same inode on another device is another file', () => {
+    assert.deepEqual(lockHolders(locks, 46n, 917504n), [6262]);
+    assert.deepEqual(lockHolders(locks, deviceNumber(8, 1), 917504n), []);
+  });
+
+  it('accepts a device and an inode given as numbers', () => {
+    assert.deepEqual(lockHolders(locks, 66306, 917504), [4242]);
+  });
+
+  it('names the flock that holds a real file', { skip: spawnSync('flock', ['--version']).error && 'flock was not found' }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'heavy-lock-holders-'));
+    const lock = join(dir, 'heavy.lock');
+    writeFileSync(lock, '');
+    const holder = spawn('flock', [lock, 'sleep', '30'], { stdio: 'ignore' });
+    try {
+      const { dev, ino } = statSync(lock, { bigint: true });
+      const deadline = Date.now() + 5000;
+      let holders = [];
+      while (!holders.includes(holder.pid) && Date.now() < deadline) {
+        await new Promise((done) => setTimeout(done, 20));
+        holders = lockHolders(readFileSync('/proc/locks', 'utf8'), dev, ino);
+      }
+      assert.deepEqual(holders, [holder.pid]);
+    } finally {
+      holder.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('heldAbove on a stand-in /proc', () => {
+  const lockFile = '/cache/heavy.lock';
+  const disk = deviceNumber(0x103, 0x02);
+  const other = deviceNumber(0x103, 0x05);
+  const ino = 917504n;
+  const parent = 4242;
+
+  /**
+   * This process runs under `parent`, which has the file `open` (device and
+   * inode) open on fd 3 with a flock. /proc/locks holds `locks`.
+   */
+  function system({ locks, open }) {
+    const files = {
+      '/proc/locks': locks,
+      [`/proc/${process.pid}/stat`]: `${process.pid} (node) S ${parent} 1 1 0 -1`,
+      [`/proc/${parent}/stat`]: `${parent} (flock) S 1 1 1 0 -1`,
+      [`/proc/${parent}/fdinfo/3`]: 'pos:\t0\nflags:\t0100000\nlock:\t1: FLOCK  ADVISORY  WRITE 4242 103:02:917504 0 EOF\n',
+    };
+    const stats = { [lockFile]: { dev: disk, ino }, [`/proc/${parent}/fd/3`]: open };
+    const missing = (path) => Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
+    return {
+      readFileSync(path) {
+        if (!(path in files)) throw missing(path);
+        return files[path];
+      },
+      readdirSync(path) {
+        if (path === `/proc/${parent}/fd`) return ['3'];
+        throw missing(path);
+      },
+      statSync(path, options) {
+        assert.deepEqual(options, { bigint: true });
+        if (!(path in stats)) throw missing(path);
+        return stats[path];
+      },
+    };
+  }
+
+  it('is false when the parent locks a file on another device with the same inode', () => {
+    const sys = system({
+      locks: `1: FLOCK  ADVISORY  WRITE ${parent} 103:05:917504 0 EOF\n`,
+      open: { dev: other, ino },
+    });
+    assert.equal(heldAbove({}, lockFile, sys), false);
+  });
+
+  it('is true when /proc/locks names the parent for this device and inode', () => {
+    const sys = system({
+      locks: `1: FLOCK  ADVISORY  WRITE ${parent} 103:02:917504 0 EOF\n`,
+      open: { dev: other, ino },
+    });
+    assert.equal(heldAbove({}, lockFile, sys), true);
+  });
+
+  it('is true when the holder in /proc/locks is gone and the parent holds the lock through its open file', () => {
+    const sys = system({
+      locks: '1: FLOCK  ADVISORY  WRITE 99999 103:02:917504 0 EOF\n',
+      open: { dev: disk, ino },
+    });
+    assert.equal(heldAbove({}, lockFile, sys), true);
+  });
+
+  it('is false when the gone holder locked the same inode on another device', () => {
+    const sys = system({
+      locks: '1: FLOCK  ADVISORY  WRITE 99999 103:05:917504 0 EOF\n',
+      open: { dev: other, ino },
+    });
+    assert.equal(heldAbove({}, lockFile, sys), false);
+  });
+
+  it('is true through the open file where /proc/locks shows another device than stat, as on a btrfs subvolume', () => {
+    const sys = system({
+      locks: `1: FLOCK  ADVISORY  WRITE ${parent} 00:2f:917504 0 EOF\n`,
+      open: { dev: disk, ino },
+    });
+    assert.equal(heldAbove({}, lockFile, sys), true);
   });
 });
 

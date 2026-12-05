@@ -21,13 +21,19 @@
  *
  * A run that passes on a clean tree leaves a record, so a later merge step can
  * skip its own run. See verify/record.mjs.
+ *
+ * A project edits CONFIG. Keep the rest, and keep the next line: the fstack
+ * audit reads it to tell this copy from an older one. The line is a hash of
+ * the template's code, without its comments. When you merge in a newer
+ * template, take its line too.
+ * fstack template a7812667e98a
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { holdHeavyLock } from './heavy-lock.mjs';
-import { PACKAGE, projectsOf, ruleOf, SCRIPTS_DIR, scopeOf } from './verify/affected.mjs';
+import { packageOf, PROJECTS, ruleOf, SCRIPTS_DIR, scopeOf } from './verify/affected.mjs';
 import { recordOf, snapshot, writeRecord } from './verify/record.mjs';
 
 const CONFIG = {
@@ -56,19 +62,18 @@ const CONFIG = {
   /** Every test of both Vitest projects. */
   testAll: ['pnpm', 'test'],
   /**
-   * The tests of the packages that the filters select. A filter is
-   * `...[<commit>]` for the packages changed since that commit and their
-   * dependents, or a package name. Here a package is a Vitest project, and
-   * projectsOf in verify/affected.mjs turns the filters into project names.
-   * `files` is declared further down, and set before verify calls this.
+   * The tests of the Vitest projects that `names` holds. sieve sets PROJECTS in
+   * verify/affected.mjs, so verify passes project names from PROJECTS here, and
+   * Vitest selects each with `--project=<name>`. With PROJECTS null, verify
+   * would pass filters such as `...[<commit>]`, which this command cannot take.
    * verify/record.test.mjs checks for the command this returns.
    */
-  testFiltered: (filters) => [
+  testFiltered: (names) => [
     'pnpm',
     'exec',
     'vitest',
     'run',
-    ...projectsOf(filters, files).map((name) => `--project=${name}`),
+    ...names.map((name) => `--project=${name}`),
   ],
   /** The tests of SCRIPTS_DIR. The workspace's test runner never sees them. */
   testScripts: ['node', '--test', `${SCRIPTS_DIR}/**/*.test.mjs`],
@@ -134,7 +139,16 @@ function changes() {
 
 /** One line that says what an affected run tests. */
 function describeScope(scope, files) {
-  const changed = [...new Set(files.map((file) => PACKAGE.exec(file)?.[0]).filter(Boolean))];
+  if (PROJECTS) {
+    const projects =
+      scope.packages === 'all'
+        ? 'every project'
+        : scope.extra.length
+          ? `the projects ${scope.extra.join(', ')}`
+          : 'no project';
+    return `verify: affected since ${base}: ${projects}. Script tests: ${scope.scripts ? 'yes' : 'no'}.`;
+  }
+  const changed = [...new Set(files.map((file) => packageOf(file)).filter(Boolean))];
   const packages =
     scope.packages === 'all'
       ? 'every package'
@@ -148,7 +162,8 @@ function describeScope(scope, files) {
 /** What one changed file runs, in words, from `ruleOf`. */
 function describeFile(file, found) {
   if (found.rule === 'root') {
-    return `${file}: every test, as a file outside the packages can change any of them`;
+    const where = PROJECTS ? 'the project folders' : 'the packages';
+    return `${file}: every test, as a file outside ${where} can change any of them`;
   }
   const added = [
     ...found.extra.map((name) => `the tests of ${name}`),
@@ -157,14 +172,18 @@ function describeFile(file, found) {
   const own =
     found.rule === 'package'
       ? `the tests of ${found.package} and of each package that depends on it`
-      : found.rule === 'scripts'
-        ? 'the script tests'
-        : null;
+      : found.rule === 'project' && found.projects.length > 0
+        ? `the tests of the projects ${found.projects.join(', ')}`
+        : found.rule === 'scripts'
+          ? 'the script tests'
+          : null;
   const plus = added.length ? `, plus ${added.join(', ')}, from EXTRA_TESTS` : '';
   if (own) return `${file}: ${own}${plus}`;
+  const none =
+    found.rule === 'project' ? `PROJECTS runs none for ${found.folder}` : 'NO_TESTS matches it';
   return added.length
     ? `${file}: ${added.join(', ')}, from EXTRA_TESTS`
-    : `${file}: no tests, as NO_TESTS matches it`;
+    : `${file}: no tests, as ${none}`;
 }
 
 /** A command as one shell line. An argument that a shell would change goes in quotes. */
@@ -193,6 +212,7 @@ if (scope.packages !== 'none') {
         CONFIG.testFiltered([`...[${mergeBase}]`, ...scope.extra]),
   );
 } else if (scope.extra.length > 0) {
+  // With PROJECTS set, the projects to test.
   commands.push(CONFIG.testFiltered(scope.extra));
 }
 if (scope.scripts) commands.push(CONFIG.testScripts);

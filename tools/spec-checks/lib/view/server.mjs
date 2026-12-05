@@ -175,7 +175,7 @@ export function startViewer({ root, port = DEFAULT_PORT, fallback = true, watchF
       }
     }
     for (const { folder, recursive, file, suffix } of watchTargets(root)) {
-      const key = `${folder}\u0000${file ?? ''}\u0000${suffix ?? ''}\u0000${recursive}`;
+      const key = `${folder}\u{0}${file ?? ''}\u{0}${suffix ?? ''}\u{0}${recursive}`;
       const ino = inode(folder);
       if (watchers.has(key) || ino === null) continue;
       try {

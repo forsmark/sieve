@@ -10,7 +10,7 @@ const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&
 /** Text as HTML. A NUL goes, so no source text can look like a placeholder of `inline`. */
 export const escapeHtml = (text) =>
   String(text)
-    .replace(/\u0000/g, '')
+    .replace(/\u{0}/gu, '')
     .replace(/[&<>"']/g, (char) => ESCAPES[char]);
 
 /** A link target the page may follow: http, https, mailto, an anchor, or a relative path. */
@@ -18,7 +18,7 @@ const SAFE_URL = /^(https?:\/\/|mailto:|#|\/|\.{1,2}\/|[\w-]+(\/|\.|#|$))/i;
 
 const KEYWORD = /\b(SHALL NOT|SHALL|MUST NOT|MUST|SHOULD NOT|SHOULD|MAY)\b/g;
 
-const PLACEHOLDER = /\u0000(\d+)\u0000/g;
+const PLACEHOLDER = /\u{0}(\d+)\u{0}/gu;
 
 /**
  * One line of markdown as HTML. With `links: false`, a link shows as its label
@@ -26,13 +26,13 @@ const PLACEHOLDER = /\u0000(\d+)\u0000/g;
  */
 export function inline(text, { links = true } = {}) {
   const kept = [];
-  const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+  const keep = (html) => `\u{0}${kept.push(html) - 1}\u{0}`;
   let html = escapeHtml(text)
     .replace(/`([^`]+)`/g, (_, code) => keep(`<code>${code}</code>`))
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, url) => {
       if (!links) return keep(label);
       // A target with code in it, or an unsafe one, stays text.
-      if (url.includes('\u0000') || !SAFE_URL.test(url.replace(/&amp;/g, '&'))) return match;
+      if (url.includes('\u{0}') || !SAFE_URL.test(url.replace(/&amp;/g, '&'))) return match;
       return keep(`<a href="${url}">${label}</a>`);
     });
   html = html
@@ -42,7 +42,7 @@ export function inline(text, { links = true } = {}) {
     .replace(KEYWORD, (word) => `<span class="keyword">${word}</span>`);
   // Text kept aside comes back last, so no rule above reads inside code or a link
   // target. A kept link may hold kept code, and each entry holds only earlier ones.
-  while (html.includes('\u0000')) html = html.replace(PLACEHOLDER, (_, at) => kept[Number(at)]);
+  while (html.includes('\u{0}')) html = html.replace(PLACEHOLDER, (_, at) => kept[Number(at)]);
   return html;
 }
 

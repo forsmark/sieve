@@ -74,15 +74,36 @@ function waitSeconds(text = process.env.HEAVY_LOCK_WAIT_SECONDS) {
 const TIMED_OUT = 75;
 
 /**
- * The PIDs that hold a lock on the file with inode `inode`, read from the text
- * of /proc/locks. A line with `->` is a process that still waits, not a holder.
+ * The device number that stat gives for the device `major`:`minor`, as a
+ * BigInt. This is the Linux and glibc encoding (makedev): the low 8 bits of the
+ * minor, then 12 bits of the major, then the rest of the minor, then the rest
+ * of the major.
  */
-export function lockHolders(procLocks, inode) {
+export function deviceNumber(major, minor) {
+  const maj = BigInt(major);
+  const min = BigInt(minor);
+  return (min & 0xffn) | ((maj & 0xfffn) << 8n) | ((min & ~0xffn) << 12n) | ((maj & ~0xfffn) << 32n);
+}
+
+/**
+ * The PIDs that hold a lock on the file with device number `dev` and inode
+ * `ino`, read from the text of /proc/locks. Its `MAJ:MIN:INODE` field gives the
+ * major and minor in hex, and the inode in decimal. An inode number names a
+ * file only on one device, so both must match. A line with `->` is a process
+ * that still waits, not a holder.
+ */
+export function lockHolders(procLocks, dev, ino) {
   return procLocks
     .split('\n')
     .map((line) => line.trim().split(/\s+/))
     .filter((fields) => fields[1] !== '->' && fields.length >= 6)
-    .filter((fields) => fields[5].split(':')[2] === String(inode))
+    .filter((fields) => {
+      const [major, minor, inode] = fields[5].split(':');
+      if (!/^[0-9a-f]+$/i.test(major) || !/^[0-9a-f]+$/i.test(minor) || !/^\d+$/.test(inode)) return false;
+      return (
+        deviceNumber(`0x${major}`, `0x${minor}`) === BigInt(dev) && BigInt(inode) === BigInt(ino)
+      );
+    })
     .map((fields) => Number(fields[4]));
 }
 
@@ -91,11 +112,11 @@ export function parentPid(stat) {
   return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
 }
 
-function ancestors(pid) {
+function ancestors(pid, sys) {
   const found = [];
   for (let at = pid; at > 1;) {
     try {
-      at = parentPid(readFileSync(`/proc/${at}/stat`, 'utf8'));
+      at = parentPid(sys.readFileSync(`/proc/${at}/stat`, 'utf8'));
     } catch {
       break;
     }
@@ -105,16 +126,18 @@ function ancestors(pid) {
 }
 
 /**
- * Whether process `pid` holds a flock on the file with inode `inode` through a
- * file it has open. /proc/<pid>/fdinfo/<fd> shows a `lock:` line only for the
- * open file that holds the lock, not for another open file of the same inode.
+ * Whether process `pid` holds a flock on the lock file through a file it has
+ * open. `file` is the lock file's stat. The open file must have the same device
+ * and inode. /proc/<pid>/fdinfo/<fd> shows a `lock:` line only for the open
+ * file that holds the lock, not for another open file of the same inode.
  */
-function holdsThroughOpenFile(pid, inode) {
+function holdsThroughOpenFile(pid, file, sys) {
   try {
-    return readdirSync(`/proc/${pid}/fd`).some((fd) => {
+    return sys.readdirSync(`/proc/${pid}/fd`).some((fd) => {
       try {
-        if (statSync(`/proc/${pid}/fd/${fd}`).ino !== inode) return false;
-        return /^lock:\s.*\bFLOCK\b/m.test(readFileSync(`/proc/${pid}/fdinfo/${fd}`, 'utf8'));
+        const open = sys.statSync(`/proc/${pid}/fd/${fd}`, { bigint: true });
+        if (open.dev !== file.dev || open.ino !== file.ino) return false;
+        return /^lock:\s.*\bFLOCK\b/m.test(sys.readFileSync(`/proc/${pid}/fdinfo/${fd}`, 'utf8'));
       } catch {
         return false;
       }
@@ -124,20 +147,27 @@ function holdsThroughOpenFile(pid, inode) {
   }
 }
 
+/** The file system calls heldAbove makes. A test passes its own, to stand in for /proc. */
+const SYSTEM = { readFileSync, readdirSync, statSync };
+
 /**
  * Whether this process runs under a holder of the lock. A holder is an
  * ancestor that /proc/locks names, such as `flock` run by hand. underLock takes
  * the lock in a `flock` child that exits, so /proc/locks names a process that
  * is gone. There the holder is the ancestor whose open lock file holds the lock.
+ *
+ * A lock matches on device and inode, so a lock on a file of another device
+ * with the same inode number is not this lock. The open files of the ancestors
+ * are checked also when /proc/locks names no holder: on some file systems, such
+ * as a btrfs subvolume, stat gives another device number than /proc/locks.
  */
-export function heldAbove(env = process.env, lockFile = LOCK_FILE) {
+export function heldAbove(env = process.env, lockFile = LOCK_FILE, sys = SYSTEM) {
   if (env[HELD] === lockFile) return true;
   try {
-    const inode = statSync(lockFile).ino;
-    const holders = lockHolders(readFileSync('/proc/locks', 'utf8'), inode);
-    if (holders.length === 0) return false;
-    return ancestors(process.pid).some(
-      (pid) => holders.includes(pid) || holdsThroughOpenFile(pid, inode),
+    const file = sys.statSync(lockFile, { bigint: true });
+    const holders = lockHolders(sys.readFileSync('/proc/locks', 'utf8'), file.dev, file.ino);
+    return ancestors(process.pid, sys).some(
+      (pid) => holders.includes(pid) || holdsThroughOpenFile(pid, file, sys),
     );
   } catch {
     return false;
