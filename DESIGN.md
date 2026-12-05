@@ -337,7 +337,7 @@ The shell fills the viewport height and has three bands. The top bar is 56px hig
 
 **Keyboard hints on a touch screen.** The Shortcuts button and the board's drag hint are hidden, and the search placeholder reads "Search jobs" without "/". The `?` key still opens the shortcut list.
 
-**Board.** Five stage columns stand side by side from 768px width, and each column scrolls inside itself. Below 768px the columns stack in one column and scroll with the page. The application panel is 480px wide from 1024px width, and covers the whole screen below it. On a touch screen the drag hint above the columns is hidden, because drag and the arrow keys need a mouse and a keyboard.
+**Board.** Five stage columns stand side by side from 768px width, and each column scrolls inside itself. A column is at least 136px wide, and 152px on a touch screen, so a card's stage menu shows "Withdrawn" in full. Where five columns do not fit, as beside the application panel at 1024px or on a tablet of 768px, the board scrolls sideways. Below 768px the columns stack in one column and scroll with the page. The application panel is 480px wide from 1024px width, and covers the whole screen below it. On a touch screen the drag hint above the columns is hidden, because drag and the arrow keys need a mouse and a keyboard.
 
 **Form pages.** All screens share one left edge. The content column of Profile, Settings, and Activity starts at the page padding and is not centered; it is at most 56rem wide on Profile and Settings and 64rem on Activity. A section opens with a 1px rule in the text color, then its title, then its content with 40px of space below.
 
@@ -407,7 +407,7 @@ The score numeral in a block of 44px height on a job card. The band shows as fil
 
 ### Board columns and application cards
 - **Column:** a ground tile with the stage name in weight 700 and the count in weight 800 at 1.5rem in muted text. The "Applied" and "Interview" columns have a side notch from 768px width. A column that is a drop target has a 2px inset yellow outline. Below 768px a column is at least 96px high and grows with its cards.
-- **Application card:** a pink field with 12px padding: title in 15px weight 700, company, an inverted score block, the applied date, and a stage menu of 28px height (44px with 16px text on a touch screen) that fills the card width and has no visible text label. The open card has a 2px inset ink outline. A dragged card has 50% opacity. Cards fade in and out in 150ms.
+- **Application card:** a pink field with 12px padding: title in 15px weight 700, company, an inverted score block, the applied date, and a stage menu of 28px height (44px with 16px text on a touch screen) that fills the card width and has no visible text label. The menu has 8px left and 24px right padding for its chevron. The open card has a 2px inset ink outline. A dragged card has 50% opacity. Cards fade in and out in 150ms.
 - **Application panel:** it has no save buttons. It stores the notes when the field loses focus, when the panel closes, and when the page is hidden. It stores the interview date as soon as a whole date is chosen. A 12px muted caption under each field says "Saving…" while a store runs and "Saved" while the field matches the stored value. A failed store shows the error toast, and the panel shows the typed notes again the next time it opens.
 
 ### Inputs / Fields

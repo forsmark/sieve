@@ -93,7 +93,11 @@ export function BoardPage() {
           </EmptyState>
         )}
         {apps.isSuccess && apps.data.length > 0 && (
-          <div className="mosaic grid-cols-1 md:min-h-0 md:flex-1 md:grid-cols-5">
+          /*
+            A column keeps room for its cards: the stage menu shows "Withdrawn" in full at 136px, and at 152px with the 16px text of a
+            touch screen. Where five columns do not fit, as beside the application panel at 1024px, the board scrolls sideways.
+          */
+          <div className="mosaic grid-cols-1 md:min-h-0 md:flex-1 md:grid-cols-[repeat(5,minmax(8.5rem,1fr))] md:overflow-x-auto md:touch:grid-cols-[repeat(5,minmax(9.5rem,1fr))]">
             {APPLICATION_STAGES.map((stage) => {
               const cards = apps.data.filter((a) => a.stage === stage);
               return (
@@ -247,9 +251,10 @@ function Card({
     if (!followFocus || !present || !own || el === own) return;
     if (!(el instanceof HTMLElement) || el.dataset.card !== app.postingId || !el.closest('[data-leaving]')) return;
     own.focus();
-    // The focus scrolls the menu into view. On a phone the columns stack, so the page moves to where the card landed,
-    // and the whole card shows, not only the edge of its menu.
-    if (followFocus === 'menu') root.current?.scrollIntoView({ block: 'nearest' });
+    // The whole card scrolls into view, after a move by keyboard as after a move with the menu. On a phone the columns stack,
+    // so the page moves to where the card landed, and the whole card shows, not only the edge of its menu. Where the board
+    // scrolls sideways, the focus alone leaves a card that lands half in view where it is.
+    root.current?.scrollIntoView({ block: 'nearest' });
   });
   // A read of the list can move the card within its column, for example a rollback, or the server's order after a move.
   // The card that keeps the focus then scrolls into view again. This runs before the layout animation moves the card from
@@ -305,11 +310,14 @@ function Card({
         </p>
       )}
       <label className="mt-2 block text-xs">
-        {/* 28px with a mouse. The Select's own touch:h-11 and 16px text stay, because cx merges by variant. */}
+        {/*
+          28px with a mouse. The Select's own touch:h-11 and 16px text stay, because cx merges by variant.
+          8px left and 24px right padding, like the bulk bar's select, leave "Withdrawn" room beside the chevron in the narrowest column.
+        */}
         <Select
           ref={menu}
           data-card={app.postingId}
-          className="h-7 w-full py-0 text-xs"
+          className="h-7 w-full py-0 pr-6 pl-2 text-xs"
           value={app.stage}
           onChange={(e) => onMove(e.target.value as ApplicationStage)}
           aria-label={`Stage of ${app.snapshot.title}`}
