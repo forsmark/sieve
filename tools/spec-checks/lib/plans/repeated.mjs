@@ -21,7 +21,7 @@ const LIST_ITEM = /^\s*([-*+]|\d+\.)\s+/;
 const STEP = /^\*\*(GIVEN|WHEN|THEN|AND|BUT)\*\*\s*/;
 
 /** Where a list ends inside a sentence: a colon, a semicolon, a dash, brackets, or a full stop. */
-const CLAUSE_END = /[;:()—]|\s–\s|(?<=[.!?])\s+(?=[A-Z*_`])/;
+const CLAUSE_END = /[;:()\u{2014}]|\s\u{2013}\s|(?<=[.!?])\s+(?=[A-Z*_`])/u;
 
 /** Words before an item that name no part of it, as `its` in `its due date`. */
 const DETERMINERS =
@@ -41,7 +41,7 @@ const OPENER =
  */
 export function normalise(item) {
   return item
-    .replace(/[*_`"“”]/g, '')
+    .replace(/[*_`"\u{201C}\u{201D}]/gu, '')
     .toLowerCase()
     .replace(/\s+\b(?:is|are|was|were|has|have|set to)\b.*$/, '')
     .replace(/[.;:!?]+$/, '')
@@ -105,7 +105,7 @@ export function readLists(lines) {
   let paragraph = [];
   const add = (text, items) => lists.push({ text, items });
   const closeBullets = () => {
-    const items = bullets.map((bullet) => normalise(bullet.split(/[,:;—(]|\.\s/)[0]));
+    const items = bullets.map((bullet) => normalise(bullet.split(/[,:;\u{2014}(]|\.\s/u)[0]));
     if (items.length >= AT_LEAST && items.every(isItem)) {
       add(bullets.map((bullet) => `- ${bullet}`).join('\n'), items);
     }
