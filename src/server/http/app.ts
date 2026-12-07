@@ -317,6 +317,7 @@ export function createApp(opts: AppOptions = {}): Hono {
         maxAgeDays: num(q.maxAgeDays),
         q: q.q || undefined,
         unread: q.unread === '1' || q.unread === 'true',
+        verdict: q.verdict || undefined,
         showExcluded: q.showExcluded === '1' || q.showExcluded === 'true',
         showDuplicates: q.showDuplicates === '1' || q.showDuplicates === 'true',
         sort: q.sort === 'newest' ? 'newest' : 'score',

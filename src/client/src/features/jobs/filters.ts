@@ -17,6 +17,8 @@ export interface JobSearch {
   maxAgeDays?: number;
   q?: string;
   unread?: true;
+  /** Comma-separated analysis verdicts, with "none" for postings without a verdict. Absent means every posting. */
+  verdict?: string;
   showExcluded?: true;
   showDuplicates?: true;
   sort?: 'newest';
@@ -25,6 +27,9 @@ export interface JobSearch {
 export const TRIAGE_STATUSES: TriageStatus[] = ['new', 'saved', 'applied', 'dismissed'];
 export const DEFAULT_STATUSES: TriageStatus[] = ['new', 'saved'];
 const WORK = ['remote', 'hybrid', 'onsite'] as const;
+/** The choices of the verdict filter, in their fixed order: the three verdicts of an analysis and "none". */
+export const VERDICT_CHOICES = ['apply', 'consider', 'skip', 'none'] as const;
+export type VerdictChoice = (typeof VERDICT_CHOICES)[number];
 
 function str(v: unknown): string | undefined {
   if (typeof v === 'number') return String(v);
@@ -59,6 +64,22 @@ export function normalizeStatus(v: unknown): string | undefined {
   return list.join(',');
 }
 
+/** Normalizes a verdict list: known values in a fixed order. With none or all of them on, the filter is off. */
+export function normalizeVerdict(v: unknown): string | undefined {
+  const s = str(v);
+  if (!s) return undefined;
+  const parts = new Set(s.split(',').map((p) => p.trim()));
+  const list = VERDICT_CHOICES.filter((c) => parts.has(c));
+  if (list.length === 0 || list.length === VERDICT_CHOICES.length) return undefined;
+  return list.join(',');
+}
+
+/** The verdict choices that a search has on. */
+export function verdictsOf(s: JobSearch): VerdictChoice[] {
+  const parts = (s.verdict ?? '').split(',');
+  return VERDICT_CHOICES.filter((c) => parts.includes(c));
+}
+
 /** Reads untrusted search parameters into a valid `JobSearch`. Unknown and invalid values are dropped. */
 export function parseJobSearch(raw: Record<string, unknown>): JobSearch {
   const out: JobSearch = {};
@@ -79,6 +100,8 @@ export function parseJobSearch(raw: Record<string, unknown>): JobSearch {
   const q = str(raw.q);
   if (q) out.q = q;
   if (flag(raw.unread)) out.unread = true;
+  const verdict = normalizeVerdict(raw.verdict);
+  if (verdict) out.verdict = verdict;
   if (flag(raw.showExcluded)) out.showExcluded = true;
   if (flag(raw.showDuplicates)) out.showDuplicates = true;
   if (raw.sort === 'newest') out.sort = 'newest';
@@ -98,6 +121,7 @@ export function jobSearchToParams(s: JobSearch): URLSearchParams {
     'tag',
     'maxAgeDays',
     'unread',
+    'verdict',
     'showExcluded',
     'showDuplicates',
     'sort',
@@ -121,6 +145,7 @@ export function toPostingQuery(s: JobSearch): PostingQuery {
   if (s.maxAgeDays) q.maxAgeDays = s.maxAgeDays;
   if (s.q) q.q = s.q;
   if (s.unread) q.unread = true;
+  if (s.verdict) q.verdict = s.verdict;
   if (s.showExcluded) q.showExcluded = true;
   if (s.showDuplicates) q.showDuplicates = true;
   return q;

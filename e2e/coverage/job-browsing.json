@@ -72,6 +72,18 @@
     },
     "No posting matches": {
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › shows an empty state that clears the filters"
+    },
+    "User filters by verdict": {
+      "unit": "src/server/http/app.test.ts › returns only the postings whose analysis has the chosen verdict, with a matching count"
+    },
+    "User selects two verdicts": {
+      "unit": "src/server/http/app.test.ts › returns the postings with either of two verdicts and no posting without an analysis"
+    },
+    "User filters for postings without a verdict": {
+      "unit": "src/server/http/app.test.ts › returns the postings without a verdict for \"none\": no analysis, or a first analysis that runs or failed"
+    },
+    "Analysis runs again": {
+      "unit": "src/server/http/app.test.ts › keeps a posting under its earlier verdict while its analysis runs again"
     }
   },
   "Default visibility": {
@@ -103,11 +115,25 @@
     "User dismisses a selection": {
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › dismisses a selection with one undo for the group"
     },
+    "User marks a selection as read": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › marks a selection as read with the Mark read button of the bar on a phone, and clears the selection"
+    },
     "Part of the list is selected": {
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › shows a mixed state on the select-all control when part of the list is selected"
     },
     "User clears a partial selection": {
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › clears a partial selection when the user uses the select-all control"
+    }
+  },
+  "Bulk actions on a narrow screen": {
+    "User selects postings on a phone": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › puts the bulk actions in a bar at the bottom of the list on a phone, with Clear beside the count"
+    },
+    "User marks applied from the menu": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › runs \"%s\" from the More menu at a narrow width and shows the menu label again"
+    },
+    "Menu holds the other bulk actions": {
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › puts the bulk actions in a bar at the bottom of the list on a phone, with Clear beside the count"
     }
   },
   "Keyboard operation": {

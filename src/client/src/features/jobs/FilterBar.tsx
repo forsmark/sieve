@@ -5,8 +5,21 @@ import { qk } from '../../api/keys';
 import { Button, Chip, Icon, Select, TextInput } from '../../components/ui';
 import { capitalize, plural } from '../../lib/format';
 import { useMediaQuery } from '../../lib/useMediaQuery';
-import { TRIAGE_STATUSES, hasActiveFilters, normalizeStatus, statusesOf, type JobSearch } from './filters';
+import {
+  TRIAGE_STATUSES,
+  VERDICT_CHOICES,
+  hasActiveFilters,
+  normalizeStatus,
+  normalizeVerdict,
+  statusesOf,
+  verdictsOf,
+  type JobSearch,
+  type VerdictChoice,
+} from './filters';
 import { PHONE, TOUCH } from './media';
+
+/** The chip labels of the verdict filter. "none" is the choice of postings without a verdict. */
+const VERDICT_LABELS: Record<VerdictChoice, string> = { apply: 'Apply', consider: 'Consider', skip: 'Skip', none: 'No analysis' };
 
 const SCORE_OPTIONS = [40, 50, 60, 70, 75, 80, 90];
 const AGE_OPTIONS = [
@@ -64,12 +77,19 @@ export function FilterBar({
   const [tag, setTag] = useDebounced(search.tag, (v) => update({ tag: v }, true));
   const sources = useQuery({ queryKey: qk.sources, queryFn: api.sources, staleTime: 5 * 60_000 });
   const statuses = statusesOf(search);
+  const verdicts = verdictsOf(search);
   const filterCount = Object.keys(search).filter((k) => !['id', 'sort', 'q'].includes(k)).length;
 
   const toggleStatus = (s: (typeof TRIAGE_STATUSES)[number], on: boolean) => {
     const next = on ? [...statuses, s] : statuses.filter((x) => x !== s);
     if (next.length === 0) return;
     update({ status: normalizeStatus(next.join(',')) });
+  };
+
+  // Unlike the status, no verdict chip on is a valid state: the filter is off.
+  const toggleVerdict = (v: VerdictChoice, on: boolean) => {
+    const next = on ? [...verdicts, v] : verdicts.filter((x) => x !== v);
+    update({ verdict: normalizeVerdict(next.join(',')) });
   };
 
   return (
@@ -139,6 +159,17 @@ export function FilterBar({
             {TRIAGE_STATUSES.map((s) => (
               <Chip key={s} checked={statuses.includes(s)} onChange={(on) => toggleStatus(s, on)}>
                 {capitalize(s)}
+              </Chip>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-xs font-medium text-muted">Analysis</legend>
+          <div className="flex flex-wrap gap-1">
+            {VERDICT_CHOICES.map((v) => (
+              <Chip key={v} checked={verdicts.includes(v)} onChange={(on) => toggleVerdict(v, on)}>
+                {VERDICT_LABELS[v]}
               </Chip>
             ))}
           </div>

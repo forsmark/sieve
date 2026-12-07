@@ -730,10 +730,13 @@ export function JobsPage() {
               <Button size="sm" onClick={() => doTriage([...selection], 'dismiss')}>
                 Dismiss
               </Button>
+              <Button size="sm" onClick={() => bulkOther.mutate({ ids: [...selection], action: 'read' })}>
+                Mark read
+              </Button>
               <Button size="sm" onClick={() => doTriage([...selection], 'restore')}>
                 Restore
               </Button>
-              <Button size="sm" onClick={() => doTriage([...selection], 'apply')}>
+              <Button size="sm" variant="ghost" onClick={() => doTriage([...selection], 'apply')}>
                 Applied
               </Button>
               <Button size="sm" variant="ghost" onClick={() => bulkOther.mutate({ ids: [...selection], action: 'rescore' })}>
@@ -746,9 +749,6 @@ export function JobsPage() {
                 onClick={() => bulkOther.mutate({ ids: [...selection], action: 'analyze' })}
               >
                 Analyze
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => bulkOther.mutate({ ids: [...selection], action: 'read' })}>
-                Mark read
               </Button>
               <Button size="sm" variant="ghost" onClick={() => bulkOther.mutate({ ids: [...selection], action: 'unread' })}>
                 Mark unread

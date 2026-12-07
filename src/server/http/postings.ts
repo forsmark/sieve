@@ -141,7 +141,29 @@ function buildWhere(q: PostingQuery): { where: string; params: unknown[] } {
     params.push(like, like, like);
   }
   if (q.unread) clauses.push('p.read_at IS NULL');
+  const verdict = verdictClause(q.verdict);
+  if (verdict) {
+    clauses.push(verdict.clause);
+    params.push(...verdict.params);
+  }
   return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
+}
+
+const VERDICTS = ['apply', 'consider', 'skip'] as const;
+
+/**
+ * The verdict filter: the verdict of the stored analysis, so a posting keeps its earlier verdict while
+ * the analysis runs again. "none" matches a posting with no stored analysis content: no analysis, or a
+ * first one that runs or failed. Unknown values are ignored, and with none left the filter is off.
+ */
+function verdictClause(raw: string | undefined): { clause: string; params: string[] } | null {
+  const parts = new Set((raw ?? '').split(',').map((v) => v.trim()));
+  const verdicts = VERDICTS.filter((v) => parts.has(v));
+  const none = parts.has('none');
+  const ors: string[] = [];
+  if (verdicts.length) ors.push(`json_extract(an.content_json, '$.verdict') IN (${verdicts.map(() => '?').join(',')})`);
+  if (none) ors.push('an.content_json IS NULL');
+  return ors.length ? { clause: `(${ors.join(' OR ')})`, params: verdicts } : null;
 }
 
 /**
@@ -160,7 +182,9 @@ export function listPostings(q: PostingQuery): PostingListResponse {
   const rows = sqlite.prepare(`${SELECT} ${where} ${order} LIMIT ? OFFSET ?`).all(...params, limit, offset) as JoinedRow[];
   const total = (
     sqlite
-      .prepare(`SELECT COUNT(*) AS n FROM postings p LEFT JOIN posting_facts f ON f.posting_id = p.id LEFT JOIN matches m ON m.posting_id = p.id ${where}`)
+      .prepare(
+        `SELECT COUNT(*) AS n FROM postings p LEFT JOIN posting_facts f ON f.posting_id = p.id LEFT JOIN matches m ON m.posting_id = p.id LEFT JOIN match_analyses an ON an.posting_id = p.id ${where}`,
+      )
       .get(...params) as { n: number }
   ).n;
   return {
