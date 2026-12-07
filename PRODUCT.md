@@ -25,7 +25,7 @@ Each score is explained. A language model extracts the facts of a posting and ju
 ## Operating Context
 
 - The user imports a CV as a file or as text. The system derives a structured profile, and the user corrects it by hand.
-- The system fetches on a schedule from Jobindex, LinkedIn guest search, Remotive, Arbeitnow, and Remote OK.
+- The system fetches on a schedule from Jobindex, LinkedIn guest search, The Hub, Remotive, Arbeitnow, and Remote OK.
 - Postings arrive in a ranked list. The user triages each one: save, dismiss, or mark as applied.
 - Applications move through stages on a board, with notes and interview dates.
 - The user can generate a cover letter for a posting, edit it, copy it, and download it as a PDF file.

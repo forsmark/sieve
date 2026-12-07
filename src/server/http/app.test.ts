@@ -175,7 +175,7 @@ describe('login', () => {
 describe('sources, search, schedule, and runs', () => {
   it('lists every source with its name, enabled state, inputs, and last result', async () => {
     const { json } = await call('GET', '/api/sources');
-    expect(json.map((s: any) => s.id).sort()).toEqual(['arbeitnow', 'jobindex', 'linkedin', 'remoteok', 'remotive']);
+    expect(json.map((s: any) => s.id).sort()).toEqual(['arbeitnow', 'jobindex', 'linkedin', 'remoteok', 'remotive', 'thehub']);
     expect(json[0]).toMatchObject({ enabled: true, lastResult: null });
     expect(json.every((s: any) => typeof s.supports.keywords === 'boolean' && s.name)).toBe(true);
 
@@ -217,13 +217,13 @@ describe('sources, search, schedule, and runs', () => {
 
   it('starts a manual run and records it', async () => {
     // Every source is disabled, so the run makes no network request.
-    setSetting('sources.disabled', ['arbeitnow', 'jobindex', 'linkedin', 'remoteok', 'remotive']);
+    setSetting('sources.disabled', ['arbeitnow', 'jobindex', 'linkedin', 'remoteok', 'remotive', 'thehub']);
     expect((await call('POST', '/api/fetch')).json).toEqual({ started: true, runId: 1 });
     await new Promise((r) => setTimeout(r, 20));
     const runs = (await call('GET', '/api/runs')).json;
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ id: 1, trigger: 'manual', state: 'completed' });
-    expect(runs[0].sources).toHaveLength(5);
+    expect(runs[0].sources).toHaveLength(6);
     expect(runs[0].sources.every((s: any) => s.state === 'skipped')).toBe(true);
     expect((await call('GET', '/api/status')).json.activeRunId).toBeNull();
   });
