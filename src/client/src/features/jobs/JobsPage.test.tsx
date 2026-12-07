@@ -1805,7 +1805,7 @@ describe('bulk actions', () => {
   });
 
   it('puts the bulk actions in a bar at the bottom of the list on a phone, with Clear beside the count', async () => {
-    mockMedia({ coarse: true, width: 430 });
+    mockMedia({ coarse: true, width: 390 });
     const { api } = postingServer([makeItem('1', 90), makeItem('2', 70), makeItem('3', 60)]);
     const user = userEvent.setup();
     renderApp('/jobs');
@@ -1864,6 +1864,25 @@ describe('bulk actions', () => {
     expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).not.toBeInTheDocument();
   });
 
+  it('marks a selection as applied from the More menu of the bar on a phone, with one undo for the group', async () => {
+    mockMedia({ coarse: true, width: 390 });
+    const { api } = postingServer([makeItem('1', 90), makeItem('2', 70), makeItem('3', 60)]);
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 1');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 1' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 2' }));
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'More bulk actions' }), 'Applied');
+    await waitFor(() => expect(triageCalls(api)).toEqual([{ ids: ['1', '2'], action: 'apply' }]));
+    // Both postings are applied, so they leave the default list of new and saved postings.
+    await waitFor(() => expect(screen.queryByText('Job 1')).not.toBeInTheDocument());
+    expect(screen.queryByText('Job 2')).not.toBeInTheDocument();
+    expect(screen.getByText('Job 3')).toBeInTheDocument();
+    // One undo action covers the group, as for the other triage actions.
+    expect(await screen.findAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+  });
+
   it.each([
     ['Restore', 'restore'],
     ['Applied', 'apply'],
@@ -1871,7 +1890,7 @@ describe('bulk actions', () => {
     ['Analyze', 'analyze'],
     ['Mark unread', 'unread'],
   ])('runs "%s" from the More menu at a narrow width and shows the menu label again', async (label, action) => {
-    mockMedia({ coarse: true, width: 430 });
+    mockMedia({ coarse: true, width: 390 });
     const { api } = postingServer([makeItem('1', 90), makeItem('2', 70)]);
     const user = userEvent.setup();
     renderApp('/jobs');

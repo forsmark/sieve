@@ -66,11 +66,11 @@ describe('job filters in the URL', () => {
     expect(normalizeStatus('all')).toBe('all');
   });
 
-  it('normalizes the verdict list, and turns the filter off with no choice or every choice on', () => {
+  it('normalizes the verdict list, turns the filter off with no choice on, and keeps every choice on', () => {
     expect(normalizeVerdict('none,consider,apply')).toBe('apply,consider,none');
     expect(normalizeVerdict('skip, bogus')).toBe('skip');
     expect(normalizeVerdict('bogus')).toBeUndefined();
-    expect(normalizeVerdict('apply,consider,skip,none')).toBeUndefined();
+    expect(normalizeVerdict('none,skip,consider,apply')).toBe('apply,consider,skip,none');
     expect(parseJobSearch(parseSearchString('?verdict=consider,apply'))).toEqual({ verdict: 'apply,consider' });
     expect(jobSearchToParams({ verdict: 'apply,consider', status: 'all' }).toString()).toBe('status=all&verdict=apply%2Cconsider');
   });

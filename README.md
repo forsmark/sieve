@@ -85,7 +85,7 @@ With this provider, posting text and your profile go to Anthropic, and the usage
 These tasks always run through the `claude` command, also when you selected the local endpoint for matching. The CV digest and cover letters use Fable 5.2 at medium effort. The expanded analysis has its own model and effort under Settings.
 
 - A cover letter uses the language of the posting and only facts from your CV. Check every claim before you send it. You can edit it, copy it, and download it as a PDF file.
-- An expanded analysis gives a verdict of "Apply", "Consider", or "Skip", strengths, gaps, and questions to ask. It does not change the score. Select cards in the list and select "Analyze", or turn on "Analyze new postings that score high" under Settings. Automatic analyses are capped at 20 a day. Under Filters, the Analysis chips show only the postings with a chosen verdict, or with "No analysis" the postings that have none yet.
+- An expanded analysis gives a verdict of "Apply", "Consider", or "Skip", strengths, gaps, and questions to ask. It does not change the score. Select cards in the list and select "Analyze", or turn on "Analyze new postings that score high" under Settings. Automatic analyses are capped at 20 a day. Under Filters, the Analysis chips show only the postings with a chosen verdict, or with "No analysis" the postings that have no analysis result yet.
 
 ## Notifications
 

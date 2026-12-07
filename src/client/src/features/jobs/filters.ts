@@ -64,13 +64,16 @@ export function normalizeStatus(v: unknown): string | undefined {
   return list.join(',');
 }
 
-/** Normalizes a verdict list: known values in a fixed order. With none or all of them on, the filter is off. */
+/**
+ * Normalizes a verdict list: known values in a fixed order. With none on, the filter is off. With all four on, the list
+ * stays, so every chip shows on, as the status chips do with "all". The server then lets every posting through.
+ */
 export function normalizeVerdict(v: unknown): string | undefined {
   const s = str(v);
   if (!s) return undefined;
   const parts = new Set(s.split(',').map((p) => p.trim()));
   const list = VERDICT_CHOICES.filter((c) => parts.has(c));
-  if (list.length === 0 || list.length === VERDICT_CHOICES.length) return undefined;
+  if (list.length === 0) return undefined;
   return list.join(',');
 }
 

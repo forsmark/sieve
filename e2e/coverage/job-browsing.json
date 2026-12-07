@@ -130,7 +130,7 @@
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › puts the bulk actions in a bar at the bottom of the list on a phone, with Clear beside the count"
     },
     "User marks applied from the menu": {
-      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › runs \"%s\" from the More menu at a narrow width and shows the menu label again"
+      "unit": "src/client/src/features/jobs/JobsPage.test.tsx › marks a selection as applied from the More menu of the bar on a phone, with one undo for the group"
     },
     "Menu holds the other bulk actions": {
       "unit": "src/client/src/features/jobs/JobsPage.test.tsx › puts the bulk actions in a bar at the bottom of the list on a phone, with Clear beside the count"

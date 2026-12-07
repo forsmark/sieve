@@ -172,6 +172,15 @@ describe('verdict filter', () => {
     expect(screen.queryByText('Plain job')).not.toBeInTheDocument();
     expect(filtersButton()).toHaveTextContent('Filters (1)');
 
+    // The fourth chip keeps all four on, as the status chips do.
+    await user.click(group.getByRole('checkbox', { name: 'Skip' }));
+    await user.click(group.getByRole('checkbox', { name: 'No analysis' }));
+    await waitFor(() => expect(history.location.search).toBe('?verdict=apply%2Cconsider%2Cskip%2Cnone'));
+    for (const c of group.getAllByRole('checkbox')) expect(c).toBeChecked();
+    expect(await screen.findByText('Plain job')).toBeInTheDocument();
+    await user.click(group.getByRole('checkbox', { name: 'Skip' }));
+    await user.click(group.getByRole('checkbox', { name: 'No analysis' }));
+
     // With the last chip off, the filter is off.
     await user.click(group.getByRole('checkbox', { name: 'Apply' }));
     await user.click(group.getByRole('checkbox', { name: 'Consider' }));

@@ -48,3 +48,9 @@ An "Analysis" fieldset with the chips Apply, Consider, Skip and "No analysis". I
 
 - `json_extract` on every row is no index lookup. The list holds thousands of postings at most, and the query already computes the same expression in its select list. No index is added.
 - A posting can leave a verdict-filtered list while the user reads it, when its analysis finishes with another verdict. The list already behaves so for a rescore under a minimum score.
+
+## Changed during apply
+
+### 2026-12-07: All four verdict choices stay in the address
+
+The design said that the parser drops the filter when all four choices are on. The review found that this unchecks every chip at once when the user turns on the fourth one, the chip just clicked included. Now the parser keeps all four, so every chip shows on, as the status chips do with "all". The server lets every posting through with all four on, as before. The owner gave standing approval for the change through the deploy, so the work goes on.

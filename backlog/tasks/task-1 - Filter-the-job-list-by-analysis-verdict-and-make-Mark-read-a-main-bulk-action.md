@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-07T17:25:42Z'
-updated_date: '2026-12-07T17:35:36Z'
+updated_date: '2026-12-07T17:39:21Z'
 labels: []
 dependencies: []
 references:
@@ -49,7 +49,7 @@ The owner asked: "I'd like to add filters for the extended analysis as well, so 
 ## 2. Client filters
 
 - [x] 2.1 In `src/client/src/features/jobs/filters.ts`, add `verdict?: string` to `JobSearch`, with a `normalizeVerdict` that keeps the known values in the order apply, consider, skip, none and drops the filter when all four or none are on. Add it to `parseJobSearch`, the address order after `status`, and `toPostingQuery`. Verify with tests in `filters.test.ts`: parse, normalize, round trip through the address, and the API query.
-  `normalizeVerdict` and `verdictsOf` in `filters.ts`; `verdict` sits after `unread` in the address. `filters.test.ts` covers parse, normalize, the round trip, the API query and `hasActiveFilters`: 10 tests pass.
+  `normalizeVerdict` and `verdictsOf` in `filters.ts`; `verdict` sits after `unread` in the address. Changed during apply, see design.md: with all four choices on, the list stays in the address, so the chips stay on. The test checks it. `filters.test.ts` covers parse, normalize, the round trip, the API query and `hasActiveFilters`: 10 tests pass.
 - [x] 2.2 In `src/client/src/features/jobs/FilterBar.tsx`, add an "Analysis" fieldset after Status, with the chips Apply, Consider, Skip and "No analysis". Verify with tests in `FilterBar.test.tsx`: a chip writes `verdict` to the search, a second chip adds to it, turning the last chip off removes it, and "Filters (N)" counts it.
   An "Analysis" fieldset after Status with the four chips. Two tests in `FilterBar.test.tsx` under `verdict filter`: chips write and remove `verdict`, the list and the count follow, "Filters (1)" counts it, and `?verdict=none` on load checks "No analysis".
 
