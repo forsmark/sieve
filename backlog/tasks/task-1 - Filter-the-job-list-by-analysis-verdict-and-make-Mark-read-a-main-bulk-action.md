@@ -1,11 +1,11 @@
 ---
 id: TASK-1
 title: Filter the job list by analysis verdict, and make Mark read a main bulk action
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-07T17:25:42Z'
-updated_date: '2026-12-07T17:41:15Z'
+updated_date: '2026-12-07T17:42:18Z'
 labels: []
 dependencies: []
 references:
@@ -21,15 +21,15 @@ The owner asked: "I'd like to add filters for the extended analysis as well, so 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The filters can limit the job list to postings whose expanded analysis has a chosen verdict
-- [ ] #2 The verdict filter survives a reload, as the other filters do
-- [ ] #3 Below 640px the bulk bar shows Save, Dismiss and Mark read, and Applied moves to the More menu
-- [ ] #4 The OpenSpec change analysis-verdict-filter is archived
+- [x] #1 The filters can limit the job list to postings whose expanded analysis has a chosen verdict
+- [x] #2 The verdict filter survives a reload, as the other filters do
+- [x] #3 Below 640px the bulk bar shows Save, Dismiss and Mark read, and Applied moves to the More menu
+- [x] #4 The OpenSpec change analysis-verdict-filter is archived
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 `node scripts/verify.mjs --affected` passes on a clean tree, after `node scripts/verify.mjs --affected --list`
+- [x] #1 `node scripts/verify.mjs --affected` passes on a clean tree, after `node scripts/verify.mjs --affected --list`
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -74,3 +74,15 @@ The owner asked: "I'd like to add filters for the extended analysis as well, so 
 - The owner answers the sync question, then the change is archived on this branch.
 - The owner reviews the diff and the branch merges into `main`.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+AC1: server tests under 'verdict filter' in app.test.ts and FilterBar.test.tsx 'limits the list to the chosen verdicts' pass. AC2: FilterBar.test.tsx 'keeps the filter on a reload' and filters.test.ts round trip pass. AC3: JobsPage.test.tsx narrow bar tests at 390px pass. AC4: change archived as openspec/changes/archive/2026-12-07-analysis-verdict-filter; spec-checks verify: 6 checks pass. DoD: node scripts/verify.mjs --affected passed on a clean tree after --list: 48 files, 778 tests.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The filters get an Analysis group with the chips Apply, Consider, Skip and No analysis. The server filters on the verdict of the stored analysis, so a re-run keeps its earlier verdict, and the count query joins the analyses too. The filter lives in the address. Below 640px the bulk bar shows Save, Dismiss and Mark read, and Applied moves into the More menu. From 640px Mark read follows Dismiss and Applied joins the quiet actions. The review found that the fourth chip cleared all four; fixed and recorded under Changed during apply. Follow-up left open: with a verdict filter on, a live analysis result does not refetch the list, so a newly analyzed posting appears only on the next refetch, and a re-running card shows 'Analyzing' rather than its earlier verdict.
+<!-- SECTION:FINAL_SUMMARY:END -->
