@@ -1,0 +1,123 @@
+{
+  "total": 3,
+  "limit": 15,
+  "page": 1,
+  "pages": 1,
+  "suggestions": {
+    "jobPositionTypes": {
+      "5b8e46b3853f039706b6ea70": 70,
+      "5b8e46b3853f039706b6ea74": 2,
+      "5b8e46b3853f039706b6ea71": 4,
+      "5b8e46b3853f039706b6ea73": 1,
+      "5b8e46b3853f039706b6ea72": 5,
+      "5b8e46b3853f039706b6ea75": 1
+    },
+    "jobRoles": {
+      "fullstackdeveloper": 30,
+      "sales": 5,
+      "engineer": 37,
+      "frontenddeveloper": 11,
+      "datascience": 4,
+      "other": 3,
+      "mobiledevelopment": 5,
+      "analyst": 1,
+      "uxuidesigner": 3,
+      "finance": 1,
+      "projectmanagement": 2,
+      "productmanagement": 2,
+      "marketing": 5,
+      "devops": 10,
+      "businessdevelopment": 5,
+      "backenddeveloper": 41,
+      "legal": 1,
+      "operations": 1,
+      "cxo": 2
+    },
+    "remote": 4,
+    "paid": 77
+  },
+  "docs": [
+    {
+      "id": "6af70399ddbdaaa5a7411b4a",
+      "key": "no-title-08225",
+      "title": "Full-stack Developer",
+      "location": {
+        "country": "Denmark",
+        "locality": "Copenhagen",
+        "address": "Copenhagen, Denmark"
+      },
+      "isRemote": false,
+      "jobPositionTypes": [
+        "5b8e46b3853f039706b6ea70"
+      ],
+      "isFeatured": false,
+      "extraLocations": [],
+      "views": {
+        "week": 0,
+        "total": 0
+      },
+      "company": {
+        "id": "6af7038865b794a5500e32a1",
+        "key": "aiomic",
+        "name": "Aiomic",
+        "website": "http://www.aiomic.com",
+        "numberOfEmployees": "1-10",
+        "founded": "2020"
+      },
+      "saved": false
+    },
+    {
+      "id": "6b059abc4fc1dcaca3eaf2a1",
+      "key": "no-title-03372",
+      "title": "Full-Stack Developer",
+      "location": {
+        "country": "Denmark",
+        "locality": "Copenhagen",
+        "address": "Copenhagen, Denmark"
+      },
+      "isRemote": false,
+      "jobPositionTypes": [
+        "5b8e46b3853f039706b6ea71"
+      ],
+      "isFeatured": false,
+      "extraLocations": [],
+      "views": {
+        "week": 0,
+        "total": 0
+      },
+      "company": {
+        "id": "661fb9c8ca0512497a73c674",
+        "key": "wallhack",
+        "name": "Wallhack",
+        "website": "http://www.wallhack.com",
+        "numberOfEmployees": "11-50",
+        "founded": "2017"
+      },
+      "saved": false
+    },
+    {
+      "id": "6b003a8c5d235286dea2e27f",
+      "key": "no-title-00007",
+      "title": "Senior .NET Developer",
+      "isRemote": true,
+      "jobPositionTypes": [
+        "5b8e46b3853f039706b6ea75"
+      ],
+      "isFeatured": false,
+      "extraLocations": [],
+      "views": {
+        "week": 0,
+        "total": 0
+      },
+      "company": {
+        "id": "59cb6c1cb0f332b17a844e3b",
+        "key": "easycorrect",
+        "name": "Edword Learning",
+        "website": "http://www.edword.com",
+        "numberOfEmployees": "11-50",
+        "founded": "2011"
+      },
+      "saved": false
+    }
+  ]
+}

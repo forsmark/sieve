@@ -75,6 +75,7 @@ export function sourceName(id: string): string {
     remoteok: 'Remote OK',
     remotive: 'Remotive',
     arbeitnow: 'Arbeitnow',
+    thehub: 'The Hub',
   };
   return names[id] ?? id;
 }

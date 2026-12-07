@@ -4,7 +4,7 @@ A personal job aggregator for one user. It fetches job postings from public job 
 
 ## What it does
 
-- Fetches postings from Jobindex, LinkedIn (guest search), Remotive, Arbeitnow, and Remote OK on a schedule.
+- Fetches postings from Jobindex, LinkedIn (guest search), The Hub, Remotive, Arbeitnow, and Remote OK on a schedule.
 - Removes duplicates of the same job across boards.
 - Derives a structured profile from your CV. You can correct it by hand.
 - Scores each posting in two stages. A language model extracts the facts of the posting and judges skills, experience, and preferences. Code checks location, spoken language, work arrangement, and excluded companies, and computes the total from your weights. You can remove location from the score in the preferences, which fits a search that already limits the location.
@@ -194,6 +194,8 @@ Under Settings, "Postings" deletes every posting that has no application, saved 
 The system reads public pages and public APIs with a low request rate for each board. The LinkedIn guest search has no official support and can change or stop. The terms of each board remain your responsibility. You can disable each source under Settings.
 
 A Jobindex search result holds only a teaser. For each Jobindex posting, the system opens the job page and follows the "Se jobbet" link to the full text. That link leads to an advertisement on Jobindex or to a page of the employer, so the system also reads pages on employer sites. This costs two more requests for each posting, at the Jobindex rate of one request in 2 seconds. When the full text is not reachable, the posting keeps the teaser. To fetch the full text for an older posting, select it and select "Rescore".
+
+The Hub lists only the title, the company and the place of a job. The system fetches the full text of each posting from the job API of The Hub, one more request for each posting. The region selects Denmark, Sweden, Norway or Finland when it names the country or one of its large cities. Otherwise The Hub returns only remote jobs.
 
 ## Development
 
