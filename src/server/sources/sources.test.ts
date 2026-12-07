@@ -52,7 +52,7 @@ function fakeHttp(responses: Array<() => Response>) {
 }
 
 describe('source contract', () => {
-  it('has five adapters with a stable identifier, a name, and the inputs they support', () => {
+  it('has six adapters with a stable identifier, a name, and the inputs they support', () => {
     const adapters = listAdapters();
     expect(adapters.map((a) => a.id).sort()).toEqual(['arbeitnow', 'jobindex', 'linkedin', 'remoteok', 'remotive', 'thehub']);
     for (const a of adapters) {
