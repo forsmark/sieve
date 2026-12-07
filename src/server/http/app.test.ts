@@ -217,7 +217,7 @@ describe('sources, search, schedule, and runs', () => {
 
   it('starts a manual run and records it', async () => {
     // Every source is disabled, so the run makes no network request.
-    setSetting('sources.disabled', ['arbeitnow', 'jobindex', 'linkedin', 'remoteok', 'remotive']);
+    setSetting('sources.disabled', ['arbeitnow', 'jobindex', 'linkedin', 'remoteok', 'remotive', 'thehub']);
     expect((await call('POST', '/api/fetch')).json).toEqual({ started: true, runId: 1 });
     await new Promise((r) => setTimeout(r, 20));
     const runs = (await call('GET', '/api/runs')).json;
