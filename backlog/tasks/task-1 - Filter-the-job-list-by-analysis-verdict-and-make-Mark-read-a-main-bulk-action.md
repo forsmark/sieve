@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-07T17:25:42Z'
-updated_date: '2026-12-07T17:39:21Z'
+updated_date: '2026-12-07T17:41:15Z'
 labels: []
 dependencies: []
 references:
-  - openspec/changes/analysis-verdict-filter
+  - openspec/changes/archive/2026-12-07-analysis-verdict-filter
 ordinal: 1000
 ---
 
