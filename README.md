@@ -47,7 +47,7 @@ The data is in the volume `sieve-data`. The port is open on the local machine on
 | `AUTH_PASSWORD` | not set                                          | The login password. Without it there is no login, and the server accepts connections from the local machine only. |
 | `HOST`          | `127.0.0.1` without a password, `0.0.0.0` with one or with `EDGE_ALLOWED_USER` | The address the server binds to.              |
 
-All other settings are in the interface. The `Containerfile` and the variables `EDGE_ALLOWED_USER` and `APP_BASE` belong to the olympus-edge deployment. The spec `openspec/specs/edge-hosting` describes them.
+All other settings are in the interface. The `Containerfile` and the variables `EDGE_ALLOWED_USER` and `APP_BASE` belong to the olympus-edge deployment. The spec `openspec/specs/edge-hosting` describes the behaviour they set.
 
 ## Language model providers
 
