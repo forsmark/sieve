@@ -1,10 +1,11 @@
 ---
 id: TASK-1
 title: Filter the job list by analysis verdict, and make Mark read a main bulk action
-status: To Do
+status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-07T17:25:42Z'
+updated_date: '2026-12-07T17:25:48Z'
 labels: []
 dependencies: []
 ordinal: 1000
