@@ -1040,6 +1040,7 @@ function postingServer(initial: PostingListItem[], extra: Record<string, Paramet
     ...baseRoutes(visible),
     'POST /api/postings/bulk': (c) => {
       const { ids, action } = c.body as { ids: string[]; action: string };
+      if (action === 'read' || action === 'unread') for (const id of ids) all.set(id, { ...all.get(id)!, unread: action === 'unread' });
       const status = TRIAGE_STATUS[action];
       if (!status) return { previous: [], queued: ids.length };
       const previous = ids.map((id) => ({ id, triageStatus: all.get(id)!.triageStatus }));
@@ -1804,7 +1805,7 @@ describe('bulk actions', () => {
   });
 
   it('puts the bulk actions in a bar at the bottom of the list on a phone, with Clear beside the count', async () => {
-    mockMedia({ coarse: true, width: 430 });
+    mockMedia({ coarse: true, width: 390 });
     const { api } = postingServer([makeItem('1', 90), makeItem('2', 70), makeItem('3', 60)]);
     const user = userEvent.setup();
     renderApp('/jobs');
@@ -1818,7 +1819,7 @@ describe('bulk actions', () => {
       within(bar)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Save', 'Dismiss', 'Applied']);
+    ).toEqual(['Save', 'Dismiss', 'Mark read']);
     for (const b of within(bar).getAllByRole('button')) expect(b).toHaveClass('h-11');
     const more = within(bar).getByRole('combobox', { name: 'More bulk actions' });
     expect(more).toHaveDisplayValue('More');
@@ -1831,7 +1832,7 @@ describe('bulk actions', () => {
       within(more)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['More', 'Restore', 'Rescore', 'Analyze', 'Mark read', 'Mark unread']);
+    ).toEqual(['More', 'Restore', 'Applied', 'Rescore', 'Analyze', 'Mark unread']);
     // The bar comes after the list, and the toasts stand above it.
     expect(screen.getByRole('list', { name: /Job postings/ }).compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(bottomBar()).toBe('600px');
@@ -1847,14 +1848,49 @@ describe('bulk actions', () => {
     expect(bottomBar()).toBe('');
   });
 
+  it('marks a selection as read with the Mark read button of the bar on a phone, and clears the selection', async () => {
+    mockMedia({ coarse: true, width: 390 });
+    const { api } = postingServer([makeItem('1', 90), makeItem('2', 70), makeItem('3', 60), makeItem('4', 50)]);
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 1');
+    for (const n of [1, 2, 3]) await user.click(screen.getByRole('checkbox', { name: `Select Job ${n}` }));
+
+    await user.click(within(screen.getByRole('toolbar', { name: 'Bulk actions' })).getByRole('button', { name: 'Mark read' }));
+    await waitFor(() => expect(triageCalls(api)).toEqual([{ ids: ['1', '2', '3'], action: 'read' }]));
+    await waitFor(() => expect(screen.queryByText(/selected$/)).not.toBeInTheDocument());
+    for (const n of [1, 2, 3]) expect(within(cardOf(`Job ${n}`)).queryByText('Unread.')).not.toBeInTheDocument();
+    expect(within(cardOf('Job 4')).getByText('Unread.')).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Bulk actions' })).not.toBeInTheDocument();
+  });
+
+  it('marks a selection as applied from the More menu of the bar on a phone, with one undo for the group', async () => {
+    mockMedia({ coarse: true, width: 390 });
+    const { api } = postingServer([makeItem('1', 90), makeItem('2', 70), makeItem('3', 60)]);
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 1');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 1' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Job 2' }));
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'More bulk actions' }), 'Applied');
+    await waitFor(() => expect(triageCalls(api)).toEqual([{ ids: ['1', '2'], action: 'apply' }]));
+    // Both postings are applied, so they leave the default list of new and saved postings.
+    await waitFor(() => expect(screen.queryByText('Job 1')).not.toBeInTheDocument());
+    expect(screen.queryByText('Job 2')).not.toBeInTheDocument();
+    expect(screen.getByText('Job 3')).toBeInTheDocument();
+    // One undo action covers the group, as for the other triage actions.
+    expect(await screen.findAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+  });
+
   it.each([
     ['Restore', 'restore'],
+    ['Applied', 'apply'],
     ['Rescore', 'rescore'],
     ['Analyze', 'analyze'],
-    ['Mark read', 'read'],
     ['Mark unread', 'unread'],
   ])('runs "%s" from the More menu at a narrow width and shows the menu label again', async (label, action) => {
-    mockMedia({ coarse: true, width: 430 });
+    mockMedia({ coarse: true, width: 390 });
     const { api } = postingServer([makeItem('1', 90), makeItem('2', 70)]);
     const user = userEvent.setup();
     renderApp('/jobs');
@@ -1882,7 +1918,11 @@ describe('bulk actions', () => {
       within(toolbar)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Save', 'Dismiss', 'Restore', 'Applied', 'Rescore', 'Analyze', 'Mark read', 'Mark unread', 'Clear']);
+    ).toEqual(['Save', 'Dismiss', 'Mark read', 'Restore', 'Applied', 'Rescore', 'Analyze', 'Mark unread', 'Clear']);
+    // Save, Dismiss, Mark read and Restore lead with a border. The others are quiet, with none.
+    for (const name of ['Save', 'Dismiss', 'Mark read', 'Restore']) expect(within(toolbar).getByRole('button', { name })).toHaveClass('border-line-strong');
+    for (const name of ['Applied', 'Rescore', 'Analyze', 'Mark unread'])
+      expect(within(toolbar).getByRole('button', { name })).toHaveClass('border-transparent');
     expect(screen.queryByRole('combobox', { name: 'More bulk actions' })).not.toBeInTheDocument();
     expect(bottomBar()).toBe('');
   });

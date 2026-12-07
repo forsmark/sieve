@@ -5,17 +5,21 @@ import { useBottomBar } from '../../lib/useBottomBar';
 
 type OtherAction = Exclude<BulkAction, TriageAction>;
 
-/** The actions of the "More" menu, in its order. Restore is a triage action, the others are not. */
-export const MORE_ACTIONS: Array<{ value: 'restore' | OtherAction; label: string }> = [
+type MenuTriage = 'restore' | 'apply';
+
+/** The actions of the "More" menu, in its order: the triage actions first, then the others. */
+export const MORE_ACTIONS: Array<{ value: MenuTriage | OtherAction; label: string }> = [
   { value: 'restore', label: 'Restore' },
+  { value: 'apply', label: 'Applied' },
   { value: 'rescore', label: 'Rescore' },
   { value: 'analyze', label: 'Analyze' },
-  { value: 'read', label: 'Mark read' },
   { value: 'unread', label: 'Mark unread' },
 ];
 
+const MENU_TRIAGE: readonly string[] = ['restore', 'apply'] satisfies MenuTriage[];
+
 /**
- * The bulk actions below 640px: a bar at the bottom of the list column with Save, Dismiss and Applied,
+ * The bulk actions below 640px: a bar at the bottom of the list column with Save, Dismiss and Mark read,
  * and a "More" menu for the rest. The menu runs the chosen action and then shows its label again.
  * While it is mounted, the toasts stand above it.
  */
@@ -30,8 +34,8 @@ export function BulkBar({ onTriage, onOther }: { onTriage: (action: TriageAction
       <Button className="h-11 min-w-0 flex-1 px-2" onClick={() => onTriage('dismiss')}>
         Dismiss
       </Button>
-      <Button className="h-11 min-w-0 flex-1 px-2" onClick={() => onTriage('apply')}>
-        Applied
+      <Button className="h-11 min-w-0 flex-1 px-2" onClick={() => onOther('read')}>
+        Mark read
       </Button>
       <label className="sr-only" htmlFor="bulk-more">
         More bulk actions
@@ -43,8 +47,9 @@ export function BulkBar({ onTriage, onOther }: { onTriage: (action: TriageAction
         value=""
         onChange={(e) => {
           const action = e.target.value as (typeof MORE_ACTIONS)[number]['value'] | '';
-          if (action === 'restore') onTriage('restore');
-          else if (action) onOther(action);
+          if (!action) return;
+          if (MENU_TRIAGE.includes(action)) onTriage(action as MenuTriage);
+          else onOther(action as OtherAction);
         }}
       >
         <option value="" disabled>

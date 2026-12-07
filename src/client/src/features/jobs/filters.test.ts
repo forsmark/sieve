@@ -4,6 +4,7 @@ import {
   hasActiveFilters,
   jobSearchToParams,
   normalizeStatus,
+  normalizeVerdict,
   parseJobSearch,
   parseSearchString,
   stringifySearchObject,
@@ -27,6 +28,7 @@ describe('job filters in the URL', () => {
       maxAgeDays: 7,
       q: 'frontend developer',
       unread: true,
+      verdict: 'apply,none',
       showExcluded: true,
       showDuplicates: true,
       sort: 'newest',
@@ -64,14 +66,25 @@ describe('job filters in the URL', () => {
     expect(normalizeStatus('all')).toBe('all');
   });
 
+  it('normalizes the verdict list, turns the filter off with no choice on, and keeps every choice on', () => {
+    expect(normalizeVerdict('none,consider,apply')).toBe('apply,consider,none');
+    expect(normalizeVerdict('skip, bogus')).toBe('skip');
+    expect(normalizeVerdict('bogus')).toBeUndefined();
+    expect(normalizeVerdict('none,skip,consider,apply')).toBe('apply,consider,skip,none');
+    expect(parseJobSearch(parseSearchString('?verdict=consider,apply'))).toEqual({ verdict: 'apply,consider' });
+    expect(jobSearchToParams({ verdict: 'apply,consider', status: 'all' }).toString()).toBe('status=all&verdict=apply%2Cconsider');
+  });
+
   it('builds the API query without the selection', () => {
     expect(toPostingQuery({ id: 'x', work: 'remote', minScore: 70 })).toEqual({ status: 'new,saved', sort: 'score', work: 'remote', minScore: 70 });
     expect(toPostingQuery({ unread: true, sort: 'newest' })).toEqual({ status: 'new,saved', sort: 'newest', unread: true });
+    expect(toPostingQuery({ verdict: 'apply,consider' })).toEqual({ status: 'new,saved', sort: 'score', verdict: 'apply,consider' });
   });
 
   it('knows when filters are active and clears them but keeps sort and selection', () => {
     expect(hasActiveFilters({ id: 'x', sort: 'newest' })).toBe(false);
     expect(hasActiveFilters({ tag: 'go' })).toBe(true);
+    expect(hasActiveFilters({ verdict: 'apply' })).toBe(true);
     expect(clearFilters({ id: 'x', sort: 'newest', tag: 'go', minScore: 50 })).toEqual({ id: 'x', sort: 'newest' });
   });
 });

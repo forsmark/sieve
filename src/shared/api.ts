@@ -165,6 +165,8 @@ export interface PostingQuery {
   maxAgeDays?: number;
   q?: string;
   unread?: boolean;
+  /** Comma-separated analysis verdicts, with "none" for postings without a verdict. Absent means every posting. */
+  verdict?: string;
   showExcluded?: boolean;
   showDuplicates?: boolean;
   sort?: 'score' | 'newest';

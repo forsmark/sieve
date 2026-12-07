@@ -445,6 +445,66 @@ describe('postings', () => {
     expect(both.total).toBe(1);
   });
 
+  describe('verdict filter', () => {
+    /** Stores an analysis row as the analysis service leaves it: a verdict in its content, or no content yet. */
+    function analysis(postingId: string, state: 'pending' | 'ready' | 'failed', verdict: 'apply' | 'consider' | 'skip' | null) {
+      sqlite
+        .prepare(`INSERT INTO match_analyses (posting_id, state, content_json, updated_at) VALUES (?, ?, ?, ?)`)
+        .run(postingId, state, verdict ? JSON.stringify({ verdict, summary: 's' }) : null, new Date().toISOString());
+    }
+    async function seed() {
+      const apply = add({ externalId: '1', title: 'Apply One', company: 'One' });
+      const consider = add({ externalId: '2', title: 'Consider Two', company: 'Two' });
+      const skip = add({ externalId: '3', title: 'Skip Three', company: 'Three' });
+      const plain = add({ externalId: '4', title: 'Plain Four', company: 'Four' });
+      const firstRun = add({ externalId: '5', title: 'First Run Five', company: 'Five' });
+      const failed = add({ externalId: '6', title: 'Failed Six', company: 'Six' });
+      const rerun = add({ externalId: '7', title: 'Rerun Seven', company: 'Seven' });
+      await whenIdle();
+      analysis(apply, 'ready', 'apply');
+      analysis(consider, 'ready', 'consider');
+      analysis(skip, 'ready', 'skip');
+      analysis(firstRun, 'pending', null);
+      analysis(failed, 'failed', null);
+      // An analysis that runs again keeps the content of the earlier one until the new one is ready.
+      analysis(rerun, 'pending', 'apply');
+      return { apply, consider, skip, plain, firstRun, failed, rerun };
+    }
+    const list = async (query: string) => {
+      const json = (await call('GET', `/api/postings?${query}`)).json;
+      return { ids: (json.items as Array<{ id: string }>).map((i) => i.id).sort(), total: json.total as number };
+    };
+
+    it('returns only the postings whose analysis has the chosen verdict, with a matching count', async () => {
+      const p = await seed();
+      expect(await list('verdict=apply')).toEqual({ ids: [p.apply, p.rerun].sort(), total: 2 });
+      expect(await list('verdict=skip')).toEqual({ ids: [p.skip], total: 1 });
+    });
+
+    it('returns the postings with either of two verdicts and no posting without an analysis', async () => {
+      const p = await seed();
+      expect(await list('verdict=apply,consider')).toEqual({ ids: [p.apply, p.consider, p.rerun].sort(), total: 3 });
+    });
+
+    it('returns the postings without a verdict for "none": no analysis, or a first analysis that runs or failed', async () => {
+      const p = await seed();
+      expect(await list('verdict=none')).toEqual({ ids: [p.plain, p.firstRun, p.failed].sort(), total: 3 });
+      expect(await list('verdict=skip,none')).toEqual({ ids: [p.skip, p.plain, p.firstRun, p.failed].sort(), total: 4 });
+    });
+
+    it('keeps a posting under its earlier verdict while its analysis runs again', async () => {
+      const p = await seed();
+      expect((await list('verdict=apply')).ids).toContain(p.rerun);
+      expect((await list('verdict=none')).ids).not.toContain(p.rerun);
+    });
+
+    it('ignores unknown verdicts, and with none left shows every posting', async () => {
+      const p = await seed();
+      expect(await list('verdict=bogus')).toEqual({ ids: Object.values(p).sort(), total: 7 });
+      expect(await list('verdict=bogus,consider')).toEqual({ ids: [p.consider], total: 1 });
+    });
+  });
+
   it('applies triage actions and restores the earlier statuses for undo', async () => {
     const a = add({ externalId: '1' });
     const b = add({ externalId: '2', title: 'Data Engineer' });
