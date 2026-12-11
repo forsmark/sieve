@@ -7,6 +7,7 @@ import { qk } from '../../api/keys';
 import { errorText } from '../../api/client';
 import { updateListItems } from '../../api/events';
 import { Badge, Button, ErrorState, LoadingState, MatchCell, cx, Icon } from '../../components/ui';
+import { PostingLink } from '../../components/PostingLink';
 import { scoreBand } from '../../../../shared/schemas';
 import { capitalize, dateOnly, sourceName } from '../../lib/format';
 import { showToast, toastError } from '../../lib/toast';
@@ -109,16 +110,13 @@ export function DetailPanel({
           <span className="hidden lg:inline">Close</span>
         </Button>
         {detail.data && (
-          <a
-            href={detail.data.url}
-            target="_blank"
-            rel="noopener noreferrer"
+          <PostingLink
+            url={detail.data.url}
             // On a touch screen an invisible area of 44px around the text takes the tap.
             className="relative text-[13px] font-semibold underline decoration-accent decoration-2 hover:decoration-fg touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-3.5"
           >
             Open posting <Icon name="arrow-up-right" />
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
+          </PostingLink>
         )}
       </div>
       {/* Full screen below 1024px: the last lines stay above the home indicator of a phone, or the action bar does. */}
@@ -391,15 +389,12 @@ function Detail({
           <ul className="flex flex-wrap gap-x-5 gap-y-1">
             {d.sourceLinks.map((s) => (
               <li key={s.id} className="flex items-center gap-2">
-                <a
-                  href={s.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <PostingLink
+                  url={s.url}
                   className="font-semibold underline decoration-accent decoration-2 hover:decoration-fg touch:inline-block touch:min-w-11 touch:py-3"
                 >
                   {sourceName(s.source)}
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </a>
+                </PostingLink>
                 {s.primary && <Badge>Primary</Badge>}
               </li>
             ))}
