@@ -2,8 +2,8 @@
 
 ## 1. The posting link
 
-- [ ] 1.1 Write `src/client/src/lib/postingLink.test.ts`: `linkedInJobId` reads `4488881572` from `https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572`, from `https://www.linkedin.com/jobs/view/4488881572/` and from `https://linkedin.com/jobs/view/4488881572`, and returns null for a Jobindex URL, for `https://evil-linkedin.com/jobs/view/1`, for a LinkedIn profile URL and for text that is no URL. `postingLinkProps` gives `linkedin://job/4488881572` with no target in the home-screen web app, and the web URL with `target="_blank"` in a browser tab and for a Jobindex URL in the home-screen web app. Verify that the tests fail before 1.2.
-- [ ] 1.2 Write `src/client/src/lib/postingLink.ts` with `linkedInJobId`, `isHomeScreenApp`, `postingLinkProps` and `openPosting`, as design.md says. Add a helper in `src/client/src/test/` that sets `navigator.standalone` for one test and restores it after. Verify that the tests of 1.1 pass.
+- [x] 1.1 Write `src/client/src/lib/postingLink.test.ts`: `linkedInJobId` reads `4488881572` from `https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572`, from `https://www.linkedin.com/jobs/view/4488881572/` and from `https://linkedin.com/jobs/view/4488881572`, and returns null for a Jobindex URL, for `https://evil-linkedin.com/jobs/view/1`, for a LinkedIn profile URL and for text that is no URL. `postingLinkProps` gives `linkedin://job/4488881572` with no target in the home-screen web app, and the web URL with `target="_blank"` in a browser tab and for a Jobindex URL in the home-screen web app. Verify that the tests fail before 1.2.
+- [x] 1.2 Write `src/client/src/lib/postingLink.ts` with `linkedInJobId`, `isHomeScreenApp`, `postingLinkProps` and `openPosting`, as design.md says. Add a helper in `src/client/src/test/` that sets `navigator.standalone` for one test and restores it after. Verify that the tests of 1.1 pass.
 
 ## 2. The links in the interface
 
