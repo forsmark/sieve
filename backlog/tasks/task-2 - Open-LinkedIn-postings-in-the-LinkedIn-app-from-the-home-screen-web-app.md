@@ -1,10 +1,11 @@
 ---
 id: TASK-2
 title: Open LinkedIn postings in the LinkedIn app from the home-screen web app
-status: To Do
+status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-11T13:21:48Z'
+updated_date: '2026-12-11T13:21:52Z'
 labels: []
 dependencies: []
 ordinal: 2000
