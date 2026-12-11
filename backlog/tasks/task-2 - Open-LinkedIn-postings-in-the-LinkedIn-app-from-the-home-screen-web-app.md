@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-11T13:21:48Z'
-updated_date: '2026-12-11T13:29:58Z'
+updated_date: '2026-12-11T13:32:36Z'
 labels: []
 dependencies: []
 references:
-  - openspec/changes/linkedin-app-links
+  - openspec/changes/archive/2026-12-11-linkedin-app-links
 ordinal: 2000
 ---
 
