@@ -302,5 +302,22 @@
     "Action while offline": {
       "unit": "src/client/src/app/offline.test.tsx › fails a triage while offline at once, puts the posting back, and says the device is offline"
     }
+  },
+  "LinkedIn jobs open in the LinkedIn app": {
+    "Open posting in the home-screen web app": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › opens a LinkedIn posting in the LinkedIn app from Open posting in the home-screen web app"
+    },
+    "Source link in the home-screen web app": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › opens a LinkedIn posting in the LinkedIn app from the LinkedIn link of the Sources tile in the home-screen web app"
+    },
+    "Application on the board in the home-screen web app": {
+      "unit": "src/client/src/features/board/BoardPage.test.tsx › opens a LinkedIn posting in the LinkedIn app from Open posting of the panel in the home-screen web app"
+    },
+    "LinkedIn posting in a browser tab": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › opens the web page of a LinkedIn posting in a new tab in a browser tab"
+    },
+    "Posting of another source in the home-screen web app": {
+      "unit": "src/client/src/features/jobs/DetailPanel.test.tsx › opens the web page of a posting of another source in a new tab in the home-screen web app"
+    }
   }
 }

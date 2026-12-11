@@ -57,7 +57,7 @@ export function postingLinkProps(url: string): PostingLink {
 }
 
 /** Opens a posting's web page as its link does, for the `o` key. */
-export function openPosting(url: string): void {
+export function openPostingPage(url: string): void {
   const app = appLink(url);
   if (app) window.open(app, '_self');
   else window.open(url, '_blank', 'noopener,noreferrer');

@@ -5,6 +5,7 @@ import type { ApplicationDto } from '../../../../shared/api';
 import { STATUS, mockApi, renderApp } from '../../test-utils';
 import { resetToastsForTests } from '../../lib/toast';
 import { resetNotesDraftsForTests } from './notes';
+import { mockHomeScreenApp } from '../../test/homeScreen';
 
 function app(id: string, stage: ApplicationDto['stage']): ApplicationDto {
   return {
@@ -95,6 +96,19 @@ describe('application board', () => {
     const other = cards.find((c) => !c.contains(title))!;
     expect(within(other).getByText('Role 2')).toBeInTheDocument();
     expect(within(other).queryByText(/^Interview (was )?\S/)).not.toBeInTheDocument();
+  });
+
+  it('opens a LinkedIn posting in the LinkedIn app from Open posting of the panel in the home-screen web app', async () => {
+    mockHomeScreenApp();
+    const linkedIn = app('1', 'applied');
+    linkedIn.snapshot.url = 'https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572';
+    mockApi({ ...base, 'GET /api/applications': () => [linkedIn], 'GET /api/applications/1/events': () => [] });
+    renderApp('/board?app=1');
+    const panel = await screen.findByRole('complementary', { name: 'Application details' });
+    const link = await within(panel).findByRole('link', { name: /^Open posting/ });
+    expect(link).toHaveAttribute('href', 'linkedin://job/4488881572');
+    expect(link).not.toHaveAttribute('target');
+    expect(link).toHaveAccessibleName('Open posting (opens in the LinkedIn app)');
   });
 
   it('sets an interview date in the panel and shows it on the card', async () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isHomeScreenApp, linkedInJobId, openPosting, postingLinkProps } from './postingLink';
+import { isHomeScreenApp, linkedInJobId, openPostingPage, postingLinkProps } from './postingLink';
 import { mockHomeScreenApp } from '../test/homeScreen';
 
 const NORDEA = 'https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572';
@@ -40,19 +40,19 @@ describe('postingLinkProps', () => {
   });
 });
 
-describe('openPosting', () => {
+describe('openPostingPage', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('opens the web page in a new window in a browser tab', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    openPosting(NORDEA);
+    openPostingPage(NORDEA);
     expect(open).toHaveBeenCalledWith(NORDEA, '_blank', 'noopener,noreferrer');
   });
 
   it('opens the LinkedIn app link in the same window in the home-screen web app', () => {
     mockHomeScreenApp();
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    openPosting(NORDEA);
+    openPostingPage(NORDEA);
     expect(open).toHaveBeenCalledWith('linkedin://job/4488881572', '_self');
   });
 });

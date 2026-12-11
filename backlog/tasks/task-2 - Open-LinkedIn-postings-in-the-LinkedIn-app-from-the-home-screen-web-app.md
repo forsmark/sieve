@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-11T13:21:48Z'
-updated_date: '2026-12-11T13:27:30Z'
+updated_date: '2026-12-11T13:29:58Z'
 labels: []
 dependencies: []
 references:
@@ -40,20 +40,22 @@ The owner asked: "Can we make it so linkedIn links opens in mobile app when usin
 ## 1. The posting link
 
 - [x] 1.1 Write `src/client/src/lib/postingLink.test.ts`: `linkedInJobId` reads `4488881572` from `https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572`, from `https://www.linkedin.com/jobs/view/4488881572/` and from `https://linkedin.com/jobs/view/4488881572`, and returns null for a Jobindex URL, for `https://evil-linkedin.com/jobs/view/1`, for a LinkedIn profile URL and for text that is no URL. `postingLinkProps` gives `linkedin://job/4488881572` with no target in the home-screen web app, and the web URL with `target="_blank"` in a browser tab and for a Jobindex URL in the home-screen web app. Verify that the tests fail before 1.2.
-- [x] 1.2 Write `src/client/src/lib/postingLink.ts` with `linkedInJobId`, `isHomeScreenApp`, `postingLinkProps` and `openPosting`, as design.md says. Add a helper in `src/client/src/test/` that sets `navigator.standalone` for one test and restores it after. Verify that the tests of 1.1 pass.
+- [x] 1.2 Write `src/client/src/lib/postingLink.ts` with `linkedInJobId`, `isHomeScreenApp`, `postingLinkProps` and `openPostingPage`, as design.md says. Add a helper in `src/client/src/test/` that sets `navigator.standalone` for one test and restores it after. Verify that the tests of 1.1 pass.
 
 ## 2. The links in the interface
 
 - [x] 2.1 In `src/client/src/features/jobs/DetailPanel.test.tsx`, add tests for a LinkedIn posting: in the home-screen web app, Open posting and the LinkedIn link of the Sources tile have the address `linkedin://job/<id>`, no target, and the name "(opens in the LinkedIn app)"; in a browser tab, both links have the web URL and `target="_blank"`; in the home-screen web app, a Jobindex posting keeps its web URL and `target="_blank"`. Verify that the tests fail before 2.2.
   No test checks that sieve keeps its page after a tap: jsdom never navigates on a click, so such a test could not go red. The missing target is what keeps the page, and the tests check it. The phone check in the workflow follow-up shows the rest.
 - [x] 2.2 In `src/client/src/features/jobs/DetailPanel.tsx`, render Open posting and each source link with `postingLinkProps`. Verify that the tests of 2.1 and the other tests in `DetailPanel.test.tsx` pass.
-- [ ] 2.3 In `src/client/src/features/board/BoardPage.test.tsx`, add a test: in the home-screen web app, Open posting in the panel of an application whose posting came from LinkedIn has the address `linkedin://job/<id>` and no target. Verify that it fails before 2.4.
-- [ ] 2.4 In `src/client/src/features/board/ApplicationPanel.tsx`, render Open posting with `postingLinkProps`. In `src/client/src/features/jobs/JobsPage.tsx`, let the `o` key call `openPosting`. Verify that the test of 2.3 and the tests in `BoardPage.test.tsx` and `JobsPage.test.tsx` pass.
-- [ ] 2.5 Map the five scenarios of *LinkedIn jobs open in the LinkedIn app* in `e2e/coverage/job-browsing.json` to the tests of 2.1 and 2.3. Verify with `node tools/spec-checks/bin/spec-checks coverage`.
+- [x] 2.3 In `src/client/src/features/board/BoardPage.test.tsx`, add a test: in the home-screen web app, Open posting in the panel of an application whose posting came from LinkedIn has the address `linkedin://job/<id>` and no target. Verify that it fails before 2.4.
+- [x] 2.4 In `src/client/src/features/board/ApplicationPanel.tsx`, render Open posting with `postingLinkProps`. In `src/client/src/features/jobs/JobsPage.tsx`, let the `o` key call `openPostingPage`. Verify that the test of 2.3 and the tests in `BoardPage.test.tsx` and `JobsPage.test.tsx` pass.
+  design.md names the function `openPosting`. It is `openPostingPage`, because `JobsPage.tsx` has its own `openPosting`, which opens a posting in the detail view. The import under that name was shadowed, and the `o` key called the detail view's function with the URL. The linter caught the unused import. A test in `JobsPage.test.tsx` now presses `o` in a browser tab and in the home-screen web app, and it goes red on the shadowed call.
+- [x] 2.5 Map the five scenarios of *LinkedIn jobs open in the LinkedIn app* in `e2e/coverage/job-browsing.json` to the tests of 2.1 and 2.3. Verify with `node tools/spec-checks/bin/spec-checks coverage`.
+  Until the archive syncs the delta, `coverage` reports the five entries as "in no spec", and nothing else. It passes after the sync.
 
 ## 3. Words and docs
 
-- [ ] 3.1 In DESIGN.md, say in the text-link line that a LinkedIn job link in the home-screen web app goes to the LinkedIn app. Check that GLOSSARY.md, written at the proposal, still says what the code does. Verify with `pnpm check`.
+- [x] 3.1 In DESIGN.md, say in the text-link line that a LinkedIn job link in the home-screen web app goes to the LinkedIn app. Check that GLOSSARY.md, written at the proposal, still says what the code does. Verify with `pnpm check`.
 
 ## Workflow follow-up
 
