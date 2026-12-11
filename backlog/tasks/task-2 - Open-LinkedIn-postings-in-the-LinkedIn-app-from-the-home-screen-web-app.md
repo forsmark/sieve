@@ -5,9 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-11T13:21:48Z'
-updated_date: '2026-12-11T13:21:52Z'
+updated_date: '2026-12-11T13:24:29Z'
 labels: []
 dependencies: []
+references:
+  - openspec/changes/linkedin-app-links
 ordinal: 2000
 ---
 
@@ -22,9 +24,39 @@ The owner asked: "Can we make it so linkedIn links opens in mobile app when usin
 - [ ] #1 In sieve opened from the home screen of an iPhone, Open posting on a LinkedIn posting opens the job in the LinkedIn app
 - [ ] #2 The LinkedIn link in the Sources tile and Open posting on the board do the same
 - [ ] #3 In a browser tab, and for postings of other sources, the links open the web page in a new tab as before
+- [ ] #4 The OpenSpec change linkedin-app-links is archived
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 `node scripts/verify.mjs --affected` passes on a clean tree, after `node scripts/verify.mjs --affected --list`
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+# Tasks
+
+## 1. The posting link
+
+- [ ] 1.1 Write `src/client/src/lib/postingLink.test.ts`: `linkedInJobId` reads `4488881572` from `https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572`, from `https://www.linkedin.com/jobs/view/4488881572/` and from `https://linkedin.com/jobs/view/4488881572`, and returns null for a Jobindex URL, for `https://evil-linkedin.com/jobs/view/1`, for a LinkedIn profile URL and for text that is no URL. `postingLinkProps` gives `linkedin://job/4488881572` with no target in the home-screen web app, and the web URL with `target="_blank"` in a browser tab and for a Jobindex URL in the home-screen web app. Verify that the tests fail before 1.2.
+- [ ] 1.2 Write `src/client/src/lib/postingLink.ts` with `linkedInJobId`, `isHomeScreenApp`, `postingLinkProps` and `openPosting`, as design.md says. Add a helper in `src/client/src/test/` that sets `navigator.standalone` for one test and restores it after. Verify that the tests of 1.1 pass.
+
+## 2. The links in the interface
+
+- [ ] 2.1 In `src/client/src/features/jobs/DetailPanel.test.tsx`, add tests for a LinkedIn posting: in the home-screen web app, Open posting and the LinkedIn link of the Sources tile have the address `linkedin://job/<id>`, no target, and the name "(opens in the LinkedIn app)"; activating Open posting leaves the detail view on that posting; in a browser tab, both links have the web URL and `target="_blank"`; in the home-screen web app, a Jobindex posting keeps its web URL and `target="_blank"`. Verify that the tests fail before 2.2.
+- [ ] 2.2 In `src/client/src/features/jobs/DetailPanel.tsx`, render Open posting and each source link with `postingLinkProps`. Verify that the tests of 2.1 and the other tests in `DetailPanel.test.tsx` pass.
+- [ ] 2.3 In `src/client/src/features/board/BoardPage.test.tsx`, add a test: in the home-screen web app, Open posting in the panel of an application whose posting came from LinkedIn has the address `linkedin://job/<id>` and no target. Verify that it fails before 2.4.
+- [ ] 2.4 In `src/client/src/features/board/ApplicationPanel.tsx`, render Open posting with `postingLinkProps`. In `src/client/src/features/jobs/JobsPage.tsx`, let the `o` key call `openPosting`. Verify that the test of 2.3 and the tests in `BoardPage.test.tsx` and `JobsPage.test.tsx` pass.
+- [ ] 2.5 Map the five scenarios of *LinkedIn jobs open in the LinkedIn app* in `e2e/coverage/job-browsing.json` to the tests of 2.1 and 2.3. Verify with `node tools/spec-checks/bin/spec-checks coverage`.
+
+## 3. Words and docs
+
+- [ ] 3.1 In DESIGN.md, say in the text-link line that a LinkedIn job link in the home-screen web app goes to the LinkedIn app. Check that GLOSSARY.md, written at the proposal, still says what the code does. Verify with `pnpm check`.
+
+## Workflow follow-up
+
+- Run `node scripts/verify.mjs --affected --list`, then `node scripts/verify.mjs --affected` on a clean tree.
+- Ask the owner the sync question, then archive the change and run `node tools/spec-checks/bin/spec-checks verify`.
+- After the merge, deploy when the owner asks. The owner opens sieve from the home screen of the iPhone and taps Open posting on a LinkedIn posting, the LinkedIn source link, and Open posting on the board. The LinkedIn app opens on each job, and sieve shows the same page when the owner comes back. No test in the repo can show this, because only iOS hands the address to the app.
+<!-- SECTION:PLAN:END -->
