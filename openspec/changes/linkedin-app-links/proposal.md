@@ -37,7 +37,7 @@ None.
 - **iPhone and iPad only.** Android has no home-screen bookmark of this kind in the owner's use. An Android phone keeps the web link.
 - **Every LinkedIn job link goes to the app, also the one in the Sources tile.** The home-screen web app then has no link to LinkedIn's web page. A Safari tab still has one.
 - **No fallback when the app is missing.** Without the LinkedIn app, iOS cannot open the address, and nothing happens. Sieve has one user, who has the app. A fallback timer would also fire while iOS asks "Open in LinkedIn?", and open the web page as well.
-- **The address form `linkedin://job/<id>` needs a test on the owner's phone.** LinkedIn does not document its app addresses. One open-source library uses this form. The owner tries it in Safari before apply starts. When the app opens on the wrong screen, the form changes before apply.
+- **The address form `linkedin://job/<id>`.** LinkedIn does not document its app addresses. One open-source library uses this form. On 2026-12-11 the owner typed `linkedin://job/4488435682` into Safari on the iPhone, and the LinkedIn app opened on that job.
 
 ## Claims checked
 

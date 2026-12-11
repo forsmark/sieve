@@ -33,7 +33,7 @@ In the home-screen web app, iOS opens a link with `target="_blank"` to another s
 
 **Read the job ID with one pattern.** The host is `linkedin.com` or ends in `.linkedin.com`. The path is `/jobs/view/<id>` or `/jobs/view/<words>-<id>`, with or without a closing slash. `<id>` is the digits at the end. Any other URL gets no app address, so it keeps its web link. The alternative, an `appUrl` field from the server, puts a client concern in the API for one regex.
 
-**Address form `linkedin://job/<id>`.** It is the form that the open-source library universal-app-opener builds for a LinkedIn job on iOS. LinkedIn documents no app addresses. The owner tests the form on the phone before apply starts, see proposal.md.
+**Address form `linkedin://job/<id>`.** It is the form that the open-source library universal-app-opener builds for a LinkedIn job on iOS. LinkedIn documents no app addresses. The owner tried the form in Safari on the iPhone before apply, and the app opened on the job, see proposal.md.
 
 **Open the app address in the same window, with no `target`.** A custom scheme in a new window would open the in-app browser on an address it cannot show. In the same window iOS hands the address to the app, and the page of sieve stays as it was, because no page loads. The link drops `rel` too, since no new window opens.
 
@@ -43,7 +43,7 @@ In the home-screen web app, iOS opens a link with `target="_blank"` to another s
 
 ## Risks / Trade-offs
 
-- [The address form lands on the wrong screen, or LinkedIn drops it in a later app version] → The owner tests it before apply. When it breaks later, the fix is one string in `postingLink.ts`.
+- [LinkedIn drops the address form in a later app version] → The owner's phone test then fails. The fix is one string in `postingLink.ts`.
 - [iOS asks "Open in LinkedIn?" before each app address] → One tap more than a plain link. iOS asks this in Safari. In the home-screen web app it may not ask. The owner sees which on the phone.
 - [The LinkedIn app is missing] → Nothing happens on a tap. Sieve has one user, who has the app. A Safari tab still opens the web page.
 - [The home-screen web app loses its link to LinkedIn's web page] → A long press on the link shows the app address, not the web page. The owner can open sieve in Safari for the web page.
