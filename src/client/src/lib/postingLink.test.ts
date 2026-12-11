@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isHomeScreenApp, linkedInJobId, openPostingPage, postingLinkProps } from './postingLink';
-import { mockHomeScreenApp } from '../test/homeScreen';
+import { mockHomeScreenApp, mockMacWebApp } from '../test/homeScreen';
 
 const NORDEA = 'https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572';
 const JOBINDEX = 'https://www.jobindex.dk/jobannonce/h1234567/frontend-developer';
@@ -18,6 +18,8 @@ describe('linkedInJobId', () => {
     expect(linkedInJobId('https://linkedin.com.evil.example/jobs/view/1')).toBeNull();
     expect(linkedInJobId('https://www.linkedin.com/in/someone-123')).toBeNull();
     expect(linkedInJobId('https://www.linkedin.com/jobs/view/engineer-at-acme')).toBeNull();
+    expect(linkedInJobId('ftp://www.linkedin.com/jobs/view/123')).toBeNull();
+    expect(linkedInJobId('javascript://www.linkedin.com/jobs/view/123')).toBeNull();
     expect(linkedInJobId('not a url')).toBeNull();
   });
 });
@@ -30,6 +32,12 @@ describe('postingLinkProps', () => {
   });
 
   it('gives the web page in a new tab in a browser tab', () => {
+    expect(isHomeScreenApp()).toBe(false);
+    expect(postingLinkProps(NORDEA)).toEqual({ href: NORDEA, target: '_blank', rel: 'noopener noreferrer', hint: 'opens in a new tab' });
+  });
+
+  it('gives the web page in a new tab in a Safari web app in the Dock of a Mac', () => {
+    mockMacWebApp();
     expect(isHomeScreenApp()).toBe(false);
     expect(postingLinkProps(NORDEA)).toEqual({ href: NORDEA, target: '_blank', rel: 'noopener noreferrer', hint: 'opens in a new tab' });
   });

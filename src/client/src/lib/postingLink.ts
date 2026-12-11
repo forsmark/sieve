@@ -8,7 +8,7 @@
  */
 
 /** Where a link to the web page of a posting goes. */
-export interface PostingLink {
+export interface PostingLinkProps {
   href: string;
   target?: '_blank';
   rel?: string;
@@ -30,13 +30,18 @@ export function linkedInJobId(url: string): string | null {
   } catch {
     return null;
   }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
   if (u.hostname !== 'linkedin.com' && !u.hostname.endsWith('.linkedin.com')) return null;
   return JOB_PATH.exec(u.pathname)?.[1] ?? null;
 }
 
-/** Sieve runs as the home-screen web app of an iPhone or iPad. Only iOS sets `navigator.standalone`, and only there. */
+/**
+ * Sieve runs as the home-screen web app of an iPhone or iPad: iOS sets `navigator.standalone` there. A
+ * Safari web app in the Dock of a Mac may set it too, and a Mac has no LinkedIn app, so the device must
+ * also have a touch screen. An iPad reports a Mac in its user agent, but it has touch points.
+ */
 export function isHomeScreenApp(): boolean {
-  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true && navigator.maxTouchPoints > 0;
 }
 
 /** The LinkedIn app link of a posting URL in the home-screen web app, else null. */
@@ -50,7 +55,7 @@ function appLink(url: string): string | null {
  * The address, the target and the hidden text of a link to a posting's web page. The LinkedIn app link
  * has no target: in the same window iOS hands it to the app, and the page of sieve stays as it was.
  */
-export function postingLinkProps(url: string): PostingLink {
+export function postingLinkProps(url: string): PostingLinkProps {
   const app = appLink(url);
   if (app) return { href: app, hint: 'opens in the LinkedIn app' };
   return { href: url, target: '_blank', rel: 'noopener noreferrer', hint: 'opens in a new tab' };

@@ -300,6 +300,11 @@ describe('posting links', () => {
     expect(link).toHaveAttribute('href', 'linkedin://job/4488881572');
     expect(link).not.toHaveAttribute('target');
     expect(link).toHaveAccessibleName('Open posting (opens in the LinkedIn app)');
+    // iOS hands the link to the app and loads nothing, so sieve keeps the detail view of the posting.
+    // jsdom cannot follow the link, so the default action stops at the document. Sieve's own handlers still run.
+    document.addEventListener('click', (e) => e.preventDefault(), { once: true });
+    await userEvent.setup().click(link);
+    expect(screen.getByRole('heading', { name: 'Job 7', level: 2 })).toBeInTheDocument();
   });
 
   it('opens a LinkedIn posting in the LinkedIn app from the LinkedIn link of the Sources tile in the home-screen web app', async () => {

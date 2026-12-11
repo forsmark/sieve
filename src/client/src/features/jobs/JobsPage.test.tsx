@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryHistory } from '@tanstack/react-router';
@@ -108,6 +108,7 @@ describe('jobs view', () => {
     const linkedIn = 'https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572';
     mockApi(baseRoutes(() => [makeItem('1', 90, { source: 'linkedin', sources: ['linkedin'], url: linkedIn })]));
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    onTestFinished(() => open.mockRestore());
     const user = userEvent.setup();
     renderApp('/jobs');
     await screen.findByText('Job 1');
@@ -118,7 +119,6 @@ describe('jobs view', () => {
     expect(open).toHaveBeenLastCalledWith('linkedin://job/4488881572', '_self');
     // The o key opens no detail view.
     expect(screen.queryByRole('heading', { name: 'Job 1', level: 2 })).not.toBeInTheDocument();
-    open.mockRestore();
   });
 
   it('shows the score with a text label, not only a color', async () => {
