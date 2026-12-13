@@ -8,7 +8,7 @@ Sieve opened from the home screen of an iPhone opens a link to another site in a
 
 ## What Changes
 
-- In the home-screen web app, a link to a LinkedIn job opens the job in the LinkedIn app. The link uses the app's own address, `linkedin://job/<id>`, with the job ID from the posting's URL. Sieve stays on the page it showed.
+- In the home-screen web app, a link to a LinkedIn job opens the job in the LinkedIn app. The link is the LinkedIn app link, `linkedin://job/<id>`, with the job ID from the posting's URL. Sieve stays on the page it showed.
 - This holds for the three links that lead to a posting: Open posting in the detail view, the LinkedIn link in the Sources tile, and Open posting in the application panel of the board.
 - The hidden text of such a link says "opens in the LinkedIn app" in place of "opens in a new tab".
 - In a browser tab, on a computer or on a phone, the links work as before: the web page opens in a new tab. A posting from another source works as before everywhere.
@@ -33,11 +33,11 @@ None.
 
 ## Decisions for the owner
 
-- **Only in the home-screen web app.** In a Safari tab, iOS asks "Open in LinkedIn?" before each app address. The owner's problem is the home-screen web app, so a Safari tab keeps the web link.
+- **Only in the home-screen web app.** In a Safari tab, iOS asks "Open in LinkedIn?" before each LinkedIn app link. The owner's problem is the home-screen web app, so a Safari tab keeps the web link.
 - **iPhone and iPad only.** Android has no home-screen bookmark of this kind in the owner's use. An Android phone keeps the web link.
 - **Every LinkedIn job link goes to the app, also the one in the Sources tile.** The home-screen web app then has no link to LinkedIn's web page. A Safari tab still has one.
 - **No fallback when the app is missing.** Without the LinkedIn app, iOS cannot open the address, and nothing happens. Sieve has one user, who has the app. A fallback timer would also fire while iOS asks "Open in LinkedIn?", and open the web page as well.
-- **The address form `linkedin://job/<id>`.** LinkedIn does not document its app addresses. One open-source library uses this form. On 2026-12-11 the owner typed `linkedin://job/4488435682` into Safari on the iPhone, and the LinkedIn app opened on that job.
+- **The address form `linkedin://job/<id>`.** LinkedIn does not document the addresses its app accepts. One open-source library uses this form. On 2026-12-11 the owner typed `linkedin://job/4488435682` into Safari on the iPhone, and the LinkedIn app opened on that job.
 
 ## Claims checked
 
