@@ -5,6 +5,7 @@ import type { MatchDetail, PostingDetail } from '../../../../shared/api';
 import { STATUS, makeItem, mockApi, renderApp } from '../../test-utils';
 import { resetToastsForTests } from '../../lib/toast';
 import { mockMedia } from '../../test/media';
+import { mockHomeScreenApp } from '../../test/homeScreen';
 
 function match(extra: Partial<MatchDetail> = {}): MatchDetail {
   return {
@@ -273,5 +274,69 @@ describe('description', () => {
     expect(within(heading.closest('section')!).getByText('The source gave no description for this posting.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Description/ })).not.toBeInTheDocument();
     expect(within(heading).queryByRole('button')).not.toBeInTheDocument();
+  });
+});
+
+describe('posting links', () => {
+  const LINKEDIN = 'https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572';
+
+  /** Opens posting 7 with one source at this URL. */
+  function openFrom(source: string, url: string) {
+    open(match(), { source, sources: [source], url, sourceLinks: [{ id: '7', source, url, primary: true }] });
+  }
+
+  async function openPostingLink(): Promise<HTMLElement> {
+    return screen.findByRole('link', { name: /^Open posting/ });
+  }
+
+  async function sourceLink(name: string): Promise<HTMLElement> {
+    return within(await tile(/^Sources/)).getByRole('link', { name: new RegExp(`^${name}`) });
+  }
+
+  it('opens a LinkedIn posting in the LinkedIn app from Open posting in the home-screen web app', async () => {
+    mockHomeScreenApp();
+    openFrom('linkedin', LINKEDIN);
+    const link = await openPostingLink();
+    expect(link).toHaveAttribute('href', 'linkedin://job/4488881572');
+    expect(link).not.toHaveAttribute('target');
+    expect(link).toHaveAccessibleName('Open posting (opens in the LinkedIn app)');
+    // iOS hands the link to the app and loads nothing, so sieve keeps the detail view of the posting.
+    // jsdom cannot follow the link, so the default action stops at the document. Sieve's own handlers still run.
+    document.addEventListener('click', (e) => e.preventDefault(), { once: true });
+    await userEvent.setup().click(link);
+    expect(screen.getByRole('heading', { name: 'Job 7', level: 2 })).toBeInTheDocument();
+  });
+
+  it('opens a LinkedIn posting in the LinkedIn app from the LinkedIn link of the Sources tile in the home-screen web app', async () => {
+    mockHomeScreenApp();
+    openFrom('linkedin', LINKEDIN);
+    const link = await sourceLink('LinkedIn');
+    expect(link).toHaveAttribute('href', 'linkedin://job/4488881572');
+    expect(link).not.toHaveAttribute('target');
+    expect(link).toHaveAccessibleName('LinkedIn (opens in the LinkedIn app)');
+  });
+
+  it('opens the web page of a LinkedIn posting in a new tab in a browser tab', async () => {
+    openFrom('linkedin', LINKEDIN);
+    const link = await openPostingLink();
+    expect(link).toHaveAttribute('href', LINKEDIN);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAccessibleName('Open posting (opens in a new tab)');
+    const source = await sourceLink('LinkedIn');
+    expect(source).toHaveAttribute('href', LINKEDIN);
+    expect(source).toHaveAttribute('target', '_blank');
+  });
+
+  it('opens the web page of a posting of another source in a new tab in the home-screen web app', async () => {
+    mockHomeScreenApp();
+    const JOBINDEX = 'https://www.jobindex.dk/jobannonce/h1234567/frontend-developer';
+    openFrom('jobindex', JOBINDEX);
+    const link = await openPostingLink();
+    expect(link).toHaveAttribute('href', JOBINDEX);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAccessibleName('Open posting (opens in a new tab)');
+    const source = await sourceLink('Jobindex');
+    expect(source).toHaveAttribute('href', JOBINDEX);
+    expect(source).toHaveAttribute('target', '_blank');
   });
 });

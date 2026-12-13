@@ -6,6 +6,7 @@ import { APPLICATION_STAGES, type ApplicationStage } from '../../../../shared/sc
 import { api } from '../../api/endpoints';
 import { qk } from '../../api/keys';
 import { Badge, Button, ConfirmButton, ErrorState, Field, Select, Spinner, TextArea, TextInput, Icon } from '../../components/ui';
+import { PostingLink } from '../../components/PostingLink';
 import { dateOnly, dateTime, fromLocalInput, toLocalInput } from '../../lib/format';
 import { STAGE_LABEL, useMoveApplication, useRemoveApplication } from './stages';
 import { clearNotesDraft, notesDraft, useStoreApplicationField } from './notes';
@@ -107,15 +108,12 @@ export function ApplicationPanel({ app, onClose }: { app: ApplicationDto; onClos
           <Icon name="arrow-left" /> Close
         </Button>
         {!expired && (
-          <a
-            href={s.url}
-            target="_blank"
-            rel="noopener noreferrer"
+          <PostingLink
+            url={s.url}
             className="text-[13px] font-semibold underline decoration-accent decoration-2 touch:inline-flex touch:min-h-11 touch:items-center touch:gap-1"
           >
             Open posting <Icon name="arrow-up-right" />
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
+          </PostingLink>
         )}
       </div>
       {/* Full screen below 1024px: the last lines stay above the home indicator of a phone. */}

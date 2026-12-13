@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { resetMedia } from './test/media';
+import { resetHomeScreenApp } from './test/homeScreen';
 
 afterEach(() => {
   cleanup();
@@ -39,6 +40,8 @@ if (!window.matchMedia) {
     }) as unknown as MediaQueryList;
 }
 afterEach(() => resetMedia());
+// jsdom has no navigator.standalone, so a test runs in a browser tab unless it calls mockHomeScreenApp.
+afterEach(() => resetHomeScreenApp());
 
 if (!Element.prototype.scrollTo) Element.prototype.scrollTo = () => {};
 // jsdom has no layout, so it has no scrollIntoView either. A test spies on this one to see what scrolls into view.

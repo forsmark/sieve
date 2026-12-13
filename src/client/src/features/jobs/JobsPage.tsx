@@ -24,6 +24,7 @@ import { STATUS_OF, useTriage } from './useTriage';
 import { DETAIL_FULL_SCREEN, PHONE } from './media';
 import { UndoControl } from './UndoControl';
 import { useRemoveApplication } from '../board/stages';
+import { openPostingPage } from '../../lib/postingLink';
 
 export const PAGE_SIZE = 50;
 /** How long a card waits to take focus, after a cursor move, a triage that removes cards, or an undo. */
@@ -634,7 +635,7 @@ export function JobsPage() {
       case 'o':
         if (current) {
           e.preventDefault();
-          window.open(current.url, '_blank', 'noopener,noreferrer');
+          openPostingPage(current.url);
         }
         break;
       case 'u':

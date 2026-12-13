@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryHistory } from '@tanstack/react-router';
@@ -8,6 +8,7 @@ import { App } from '../../app/App';
 import { STATUS, makeItem, mockApi, renderApp } from '../../test-utils';
 import { resetToastsForTests, showUndoToast } from '../../lib/toast';
 import { mockMedia } from '../../test/media';
+import { mockHomeScreenApp } from '../../test/homeScreen';
 
 function rowOf(title: string): HTMLElement {
   return screen.getByText(title).closest('[role="listitem"]') as HTMLElement;
@@ -101,6 +102,23 @@ describe('jobs view', () => {
     // Saved postings stay in the default list, with a status badge, and focus stays in the list.
     await waitFor(() => expect(within(rowOf('Job 2')).getAllByText('Saved').length).toBeGreaterThan(0));
     expect(screen.getByRole('list', { name: /Job postings/ })).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('opens the posting under the cursor with o: its web page in a new tab, or a LinkedIn job in the LinkedIn app in the home-screen web app', async () => {
+    const linkedIn = 'https://dk.linkedin.com/jobs/view/software-engineer-at-nordea-4488881572';
+    mockApi(baseRoutes(() => [makeItem('1', 90, { source: 'linkedin', sources: ['linkedin'], url: linkedIn })]));
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    onTestFinished(() => open.mockRestore());
+    const user = userEvent.setup();
+    renderApp('/jobs');
+    await screen.findByText('Job 1');
+    await user.keyboard('o');
+    expect(open).toHaveBeenLastCalledWith(linkedIn, '_blank', 'noopener,noreferrer');
+    mockHomeScreenApp();
+    await user.keyboard('o');
+    expect(open).toHaveBeenLastCalledWith('linkedin://job/4488881572', '_self');
+    // The o key opens no detail view.
+    expect(screen.queryByRole('heading', { name: 'Job 1', level: 2 })).not.toBeInTheDocument();
   });
 
   it('shows the score with a text label, not only a color', async () => {
