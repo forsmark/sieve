@@ -1,11 +1,11 @@
 ---
 id: TASK-2
 title: Open LinkedIn postings in the LinkedIn app from the home-screen web app
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-11T13:21:48Z'
-updated_date: '2026-12-13T08:56:43Z'
+updated_date: '2026-12-13T09:00:24Z'
 labels: []
 dependencies: []
 references:
@@ -21,8 +21,8 @@ The owner asked: "Can we make it so linkedIn links opens in mobile app when usin
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 In sieve opened from the home screen of an iPhone, Open posting on a LinkedIn posting opens the job in the LinkedIn app
-- [ ] #2 The LinkedIn link in the Sources tile and Open posting on the board do the same
+- [x] #1 In sieve opened from the home screen of an iPhone, Open posting on a LinkedIn posting opens the job in the LinkedIn app
+- [x] #2 The LinkedIn link in the Sources tile and Open posting on the board do the same
 - [x] #3 In a browser tab, and for postings of other sources, the links open the web page in a new tab as before
 - [x] #4 The OpenSpec change linkedin-app-links is archived
 <!-- AC:END -->
@@ -71,4 +71,18 @@ AC #3: postingLink.test.ts gives the web URL with target _blank in a browser tab
 AC #4: archived as openspec/changes/archive/2026-12-11-linkedin-app-links and synced into openspec/specs/job-browsing/spec.md. spec-checks verify: 6 checks pass, 278 of 278 scenarios mapped.
 DoD #1: on 2026-12-13, at b8ab1d3 on a clean tree, node scripts/verify.mjs --affected --list, then node scripts/verify.mjs --affected passed (client project, 419 tests). pnpm check passed, and pnpm test passed 792 tests.
 ACs #1 and #2, evidence so far: in the home-screen web app, the tests give Open posting, the LinkedIn source link, Open posting on the board and the o key the LinkedIn app link linkedin://job/<id> with no target. On 2026-12-11 the owner typed linkedin://job/4488435682 into Safari on the iPhone, and the LinkedIn app opened on that job. Not seen yet: a tap in the home-screen web app. They wait for the owner's phone check after the deploy.
+
+ACs #1 and #2: on 2026-12-13, after the deploy of edge-sieve:128211b, the owner opened sieve from the home screen of the iPhone. Open posting on a LinkedIn posting, the LinkedIn link in the Sources tile and Open posting on the board each opened the LinkedIn app on the job.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+In sieve opened from the home screen of an iPhone or iPad, a link to a LinkedIn job now opens the job in the LinkedIn app, not in the in-app browser. The link is the LinkedIn app link `linkedin://job/<id>`, with the job ID read from the posting's URL. It opens in the same window, so sieve keeps its page. This holds for Open posting and the LinkedIn source link in the detail view, Open posting on the board, and the `o` key. In a browser tab, in a Safari web app on a Mac, and for postings of other sources, the links open the web page in a new tab as before.
+
+The code is `src/client/src/lib/postingLink.ts` and `src/client/src/components/PostingLink.tsx`. The OpenSpec change linkedin-app-links is archived and synced into job-browsing. GLOSSARY.md has the terms Home-screen web app and LinkedIn app link.
+
+Verification: unit tests in postingLink, DetailPanel, BoardPage and JobsPage; the verifier passed all criteria, and a re-check of the review fixes; `node scripts/verify.mjs --affected` and `pnpm test` (792 tests) pass; the owner's tap test on the iPhone after the deploy passed.
+
+Risks: LinkedIn documents no app addresses, so a later LinkedIn app could drop the form. The fix is one string in postingLink.ts. Without the LinkedIn app, a tap in the home-screen web app does nothing. No follow-up work.
+<!-- SECTION:FINAL_SUMMARY:END -->
